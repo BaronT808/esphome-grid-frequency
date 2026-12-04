@@ -87,6 +87,28 @@ Complete examples for every chip and one with a Bluetooth proxy are in the folde
 | `max_jump` | `0.05` | Jump filter in Hz. A value that jumps further than this is held back for one update and only published if the next value confirms it. `0` turns the filter off. |
 | `sample_rate` | `20000` | ADC sample rate in Hz (normally leave it) |
 
+#### Optional: ESPHome optimisation hints
+
+When the ESP starts, ESPHome may show yellow warnings such as `Set flash_chip: …`,
+`Set minimum_chip_revision: …` or `Set sram1_as_iram: true`. They do not affect the measurement.
+They are tips for smaller firmware and more IRAM (fast memory), which helps most together with a
+Bluetooth proxy. The values were detected on **your** chip, so take them from **your own log** and
+add them to **your** YAML (not to the component, they differ from board to board):
+
+```yaml
+esp32:
+  framework:
+    type: esp-idf
+    advanced:
+      flash_chip: generic          # value from your log
+      minimum_chip_revision: "3.1" # value from your log (ESP32 only)
+      sram1_as_iram: true          # only if your log suggests it (ESP32 only)
+```
+
+A wrong value can stop the ESP from starting. If its bootloader supports rollback (shown in the log
+under Safe Mode), it returns to the previous firmware by itself; otherwise flash it again via USB.
+Change one device first and check that it starts normally.
+
 ### 5. Sensors and finding a good spot
 
 | Sensor | Meaning |
@@ -221,6 +243,29 @@ Vollständige Beispiele für jeden Chip und eines mit Bluetooth-Proxy liegen im 
 | `min_quality` | `30` | Unterhalb dieser Signalqualität (%) wird keine Frequenz gemeldet („unbekannt“ statt eines falschen Werts) |
 | `max_jump` | `0.05` | Sprungfilter in Hz. Ein Wert, der weiter springt, wird einen Messzyklus zurückgehalten und nur gemeldet, wenn der nächste Wert ihn bestätigt. `0` schaltet den Filter ab. |
 | `sample_rate` | `20000` | ADC-Abtastrate in Hz (normalerweise so lassen) |
+
+#### Optional: Optimierungshinweise von ESPHome
+
+Beim Start zeigt ESPHome eventuell gelbe Warnungen wie `Set flash_chip: …`,
+`Set minimum_chip_revision: …` oder `Set sram1_as_iram: true`. Sie haben mit der Messung nichts zu
+tun. Es sind Tipps für eine kleinere Firmware und mehr IRAM (schneller Speicher), was vor allem
+zusammen mit einem Bluetooth-Proxy hilft. Die Werte wurden an **deinem** Chip erkannt – also aus
+**deinem eigenen Log** übernehmen und in **deine** YAML eintragen (nicht in die Komponente, sie
+unterscheiden sich von Board zu Board):
+
+```yaml
+esp32:
+  framework:
+    type: esp-idf
+    advanced:
+      flash_chip: generic          # Wert aus deinem Log
+      minimum_chip_revision: "3.1" # Wert aus deinem Log (nur ESP32)
+      sram1_as_iram: true          # nur wenn dein Log es vorschlägt (nur ESP32)
+```
+
+Ein falscher Wert kann den Start des ESP verhindern. Unterstützt sein Bootloader „Rollback“ (steht im
+Log unter Safe Mode), kehrt er von selbst zur vorherigen Firmware zurück; sonst per USB neu flashen.
+Zuerst bei einem Gerät ändern und prüfen, dass es normal startet.
 
 ### 5. Sensoren und guten Platz finden
 
