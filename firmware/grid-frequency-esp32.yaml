@@ -23,7 +23,7 @@ esp32:
     type: esp-idf
 
 external_components:
-  - source: github://BaronT808/esphome-grid-frequency@main
+  - source: github://BaronT808/esphome-grid-frequency@v0.2.0
     components: [grid_frequency]
 
 logger:

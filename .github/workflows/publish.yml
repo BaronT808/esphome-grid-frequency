@@ -35,7 +35,7 @@ jobs:
 
       - name: Use the components from this checkout
         run: |
-          sed -i 's#- source: github://BaronT808/esphome-grid-frequency@main#- source: { type: local, path: ../components }#' \
+          sed -i -E 's#- source: github://BaronT808/esphome-grid-frequency@[^ ]+#- source: { type: local, path: ../components }#' \
             firmware/grid-frequency-${{ matrix.chip }}.yaml
 
       - name: Build firmware

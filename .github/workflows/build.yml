@@ -33,5 +33,5 @@ jobs:
       - run: pip install esphome
       - name: Use the components from this checkout
         run: |
-          sed -i 's#- source: github://BaronT808/esphome-grid-frequency@main#- source: { type: local, path: ../components }#' examples/${{ matrix.config }}.yaml
+          sed -i -E 's#- source: github://BaronT808/esphome-grid-frequency@[^ ]+#- source: { type: local, path: ../components }#' examples/${{ matrix.config }}.yaml
       - run: esphome compile examples/${{ matrix.config }}.yaml
