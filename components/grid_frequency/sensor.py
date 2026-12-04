@@ -12,6 +12,11 @@ from esphome.components.esp32 import (
     get_esp32_variant,
 )
 import esphome.config_validation as cv
+
+try:  # ESPHome 2025.10+ leaves unused ESP-IDF components out of the build
+    from esphome.components.esp32 import include_builtin_idf_component
+except ImportError:  # older ESPHome builds everything
+    include_builtin_idf_component = None
 from esphome.const import (
     CONF_FREQUENCY,
     CONF_ID,
@@ -102,6 +107,9 @@ CONFIG_SCHEMA = cv.Schema(
 
 
 async def to_code(config):
+    if include_builtin_idf_component is not None:
+        # the continuous ADC driver lives in ESP-IDF's esp_adc component
+        include_builtin_idf_component("esp_adc")
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
     cg.add(var.set_gpio(config[CONF_PIN]))
