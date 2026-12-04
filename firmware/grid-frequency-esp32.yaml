@@ -1,0 +1,62 @@
+# ESPHome Grid Frequency – ready-made configuration for the ESP32
+# Copyright (C) 2026 BaronT808 – GPL-3.0
+#
+# This is the configuration you get when you take control of ("adopt") a
+# device installed from the web installer. Change the pin or the calibration
+# here if your setup differs.
+
+substitutions:
+  name: grid-frequency
+  friendly_name: Grid Frequency
+  # ADC1 pin with the wire antenna
+  pin: GPIO34
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  # One firmware for all devices: the MAC address makes the name unique
+  name_add_mac_suffix: true
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+external_components:
+  - source: github://BaronT808/esphome-grid-frequency@main
+    components: [grid_frequency]
+
+logger:
+
+api:
+
+ota:
+  - platform: esphome
+
+wifi:
+  # Opens a hotspot to enter the Wi-Fi credentials if none are known yet
+  ap:
+
+captive_portal:
+
+sensor:
+  - platform: grid_frequency
+    pin: ${pin}
+    update_interval: 3s
+    # Fixed correction for the crystal, see the README
+    calibration_ppm: 0
+    frequency:
+      name: "Grid frequency"
+    signal_level:
+      name: "Signal level"
+    quality:
+      name: "Signal quality"
+
+  - platform: wifi_signal
+    name: "Wi-Fi signal"
+    update_interval: 60s
+    entity_category: diagnostic
+
+  - platform: uptime
+    name: "Uptime"
+    entity_category: diagnostic

@@ -1,0 +1,112 @@
+name: Publish firmware
+
+# Builds the ready-made firmware for every chip and publishes the web
+# installer (ESP Web Tools) on GitHub Pages. Publishing only happens while the
+# repository is public and GitHub Pages is set to "GitHub Actions".
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "components/**"
+      - "firmware/**"
+      - "static/**"
+      - "assets/icon.svg"
+      - ".github/workflows/publish.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build ${{ matrix.chip }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        chip: [esp32, esp32c3, esp32s3]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use the components from this checkout
+        run: |
+          sed -i 's#- source: github://BaronT808/esphome-grid-frequency@main#- source: { type: local, path: ../components }#' \
+            firmware/grid-frequency-${{ matrix.chip }}.yaml
+
+      - name: Build firmware
+        id: esphome
+        uses: esphome/build-action@1ea591a88df2ba3f54cdb205620eefea29400d2e  # v8.2.0
+        with:
+          yaml-file: firmware/grid-frequency-${{ matrix.chip }}.factory.yaml
+          version: 2026.11.2
+
+      - name: Collect files
+        run: |
+          mkdir -p out
+          mv "${{ steps.esphome.outputs.name }}" out/
+          ls -lR out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-${{ matrix.chip }}
+          path: out
+          retention-days: 7
+
+  site:
+    name: Assemble web installer
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: firmware-*
+          merge-multiple: true
+          path: builds
+
+      - name: Assemble site
+        run: |
+          set -euo pipefail
+          mkdir -p site/firmware
+          cp -r builds/* site/firmware/
+          cp static/* site/
+          cp assets/icon.svg site/
+          version=$(sed -n 's/^ *version: *"\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' firmware/grid-frequency-esp32.factory.yaml | head -1)
+          # one manifest for all chips; paths point into each build folder
+          for d in builds/*/; do
+            n=$(basename "$d")
+            jq --arg n "$n" \
+              '.parts |= map(.path = ($n + "/" + .path))
+               | if .ota then .ota.path = ($n + "/" + .ota.path) else . end' \
+              "$d/manifest.json"
+          done | jq -s --arg v "$version" \
+            '{name: "ESPHome Grid Frequency", version: $v, new_install_prompt_erase: true, builds: .}' \
+            > site/firmware/manifest.json
+          cat site/firmware/manifest.json
+          find site -type f | sort
+
+      - uses: actions/upload-pages-artifact@v5.0.0
+        with:
+          path: site
+          retention-days: 7
+
+  deploy:
+    name: Publish to GitHub Pages
+    runs-on: ubuntu-latest
+    needs: site
+    if: ${{ !github.event.repository.private }}
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5.0.1

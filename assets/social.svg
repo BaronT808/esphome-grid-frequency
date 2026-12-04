@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640">
+  <rect width="1280" height="640" fill="#F4F6F9"/>
+  <image href="icon.svg" x="90" y="130" width="380" height="380"/>
+  <text x="520" y="285" font-family="DejaVu Sans, Arial, sans-serif" font-size="72" font-weight="bold" fill="#1F3A5F">ESPHome</text>
+  <text x="520" y="370" font-family="DejaVu Sans, Arial, sans-serif" font-size="72" font-weight="bold" fill="#1F3A5F">Grid Frequency</text>
+  <text x="522" y="440" font-family="DejaVu Sans, Arial, sans-serif" font-size="30" fill="#4A5D75">Mains frequency with an ESP32 and a wire</text>
+</svg>

@@ -1,4 +1,8 @@
+<p align="center"><img src="assets/icon.svg" alt="ESPHome Grid Frequency" width="160"></p>
+
 # ESPHome Grid Frequency
+
+[![Install in the browser](https://img.shields.io/badge/Install%20in%20the%20browser-ESP%20Web%20Tools-1F3A5F?logo=esphome&logoColor=white)](https://baront808.github.io/esphome-grid-frequency/)
 
 **[English](#english) · [Deutsch](#deutsch)**
 
@@ -55,6 +59,21 @@ by **Bertrik Sikken / revspace** – see section 8.
 > restarting.
 
 ### 4. Configuration
+
+There are two ways:
+
+**A – Ready-made firmware from the browser (no YAML needed)**
+
+[![Install in the browser](https://img.shields.io/badge/Install%20in%20the%20browser-ESP%20Web%20Tools-1F3A5F?logo=esphome&logoColor=white)](https://baront808.github.io/esphome-grid-frequency/)
+
+1. Open the [web installer](https://baront808.github.io/esphome-grid-frequency/) in Chrome or Edge on a computer.
+2. Connect the ESP via USB, click **Connect** and then **Install**. The right firmware for your chip is chosen
+   automatically (antenna on the recommended pin from section 3).
+3. Enter your Wi-Fi. Home Assistant finds the device by itself.
+4. Optional: in the ESPHome Device Builder click **Take control** on the discovered device. You get the full
+   configuration (the files in [`firmware`](firmware)) and can change the pin, the calibration or add more.
+
+**B – The component in your own configuration**, e.g. next to a Bluetooth proxy:
 
 ```yaml
 external_components:
@@ -212,6 +231,22 @@ von **Bertrik Sikken / revspace** – siehe Abschnitt 8.
 > braucht – der ESP startet dann ständig neu.
 
 ### 4. Konfiguration
+
+Es gibt zwei Wege:
+
+**A – Fertige Firmware aus dem Browser (ganz ohne YAML)**
+
+[![Im Browser installieren](https://img.shields.io/badge/Im%20Browser%20installieren-ESP%20Web%20Tools-1F3A5F?logo=esphome&logoColor=white)](https://baront808.github.io/esphome-grid-frequency/)
+
+1. Den [Web-Installer](https://baront808.github.io/esphome-grid-frequency/) in Chrome oder Edge am Computer öffnen.
+2. Den ESP per USB anschließen, auf **Connect** und dann **Install** klicken. Die passende Firmware für deinen
+   Chip wird automatisch gewählt (Antenne am empfohlenen Pin aus Abschnitt 3).
+3. Das WLAN eingeben. Home Assistant findet das Gerät von selbst.
+4. Optional: Im ESPHome Device Builder beim gefundenen Gerät auf **Übernehmen** (Take control) klicken. Du
+   bekommst die vollständige Konfiguration (die Dateien im Ordner [`firmware`](firmware)) und kannst Pin,
+   Kalibrierung und mehr anpassen.
+
+**B – Die Komponente in deiner eigenen Konfiguration**, z. B. zusammen mit einem Bluetooth-Proxy:
 
 ```yaml
 external_components:

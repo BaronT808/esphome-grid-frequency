@@ -1,0 +1,26 @@
+# ESPHome Grid Frequency – firmware for the web installer (ESP32-C3)
+# Copyright (C) 2026 BaronT808 – GPL-3.0
+#
+# Adds what a freshly installed device needs on top of the normal
+# configuration: Wi-Fi setup via USB or Bluetooth, and the information for
+# "Take control" in the ESPHome Device Builder.
+
+packages:
+  core: !include grid-frequency-esp32c3.yaml
+
+esphome:
+  project:
+    name: baront808.grid-frequency
+    version: "0.2.0"
+
+# The configuration the user gets after "Take control"
+dashboard_import:
+  package_import_url: github://BaronT808/esphome-grid-frequency/firmware/grid-frequency-esp32c3.yaml@main
+  import_full_config: true
+
+# Wi-Fi setup over USB right after installing in the browser
+improv_serial:
+
+# Wi-Fi setup over Bluetooth (e.g. with the Home Assistant app)
+esp32_improv:
+  authorizer: none
