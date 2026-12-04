@@ -31,7 +31,7 @@ jobs:
       matrix:
         chip: [esp32, esp32c3, esp32s3]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Use the components from this checkout
         run: |
@@ -51,7 +51,7 @@ jobs:
           mv "${{ steps.esphome.outputs.name }}" out/
           ls -lR out
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: firmware-${{ matrix.chip }}
           path: out
@@ -62,9 +62,9 @@ jobs:
     runs-on: ubuntu-latest
     needs: build
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: firmware-*
           merge-multiple: true

@@ -10,7 +10,7 @@ jobs:
     name: Estimator tests (PC)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: g++ -O2 -std=c++17 -Wall -Wextra -I components tools/test_estimator.cpp -o test_estimator
       - run: ./test_estimator
 
@@ -26,8 +26,8 @@ jobs:
           - grid-frequency-esp32s3
           - grid-frequency-esp32-bluetooth-proxy
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: pip install esphome
