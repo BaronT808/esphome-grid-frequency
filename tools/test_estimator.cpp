@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cmath>
 #include <random>
+#include "grid_frequency/jump_filter.h"
 #include "grid_frequency/phase_estimator.h"
 using namespace esphome::grid_frequency;
 
@@ -59,6 +60,49 @@ int main() {
   Run off = run(50.0, 30, 500, 0, 0, 5000, 5000 * (1 + 20e-6));
   printf("%-38s mean %8.4f mHz (expected ~1.0 mHz for 20 ppm)\n", "assumed rate off by 20 ppm", off.mean_err * 1000);
   if (std::fabs(off.mean_err - 1.0e-3) > 0.05e-3) { printf("FAIL\n"); fails++; }
+
+  // ---- jump filter ----
+  using A = JumpFilter::Action;
+  auto expect = [&](const char *name, bool ok) {
+    printf("%-38s %s\n", name, ok ? "OK" : "FAIL");
+    if (!ok) fails++;
+  };
+  {
+    JumpFilter j;  // default 50 mHz
+    bool ok = j.feed(50.020).action == A::CLEAR;        // no reference yet
+    ok &= j.feed(50.021).action == A::PUBLISH;          // two agreeing values start
+    ok &= j.feed(50.023).action == A::PUBLISH;
+    expect("jump filter: start needs two values", ok);
+    ok = j.feed(50.480).action == A::HOLD;              // outlier held back
+    auto o = j.feed(50.022);                            // back to normal
+    ok &= o.action == A::PUBLISH && std::fabs(o.value - 50.022) < 1e-9 && j.rejected() == 1;
+    expect("jump filter: single outlier dropped", ok);
+    ok = j.feed(49.900).action == A::HOLD;              // real drop ...
+    o = j.feed(49.880);                                 // ... confirmed
+    ok &= o.action == A::PUBLISH && std::fabs(o.value - 49.880) < 1e-9;
+    expect("jump filter: real step confirmed", ok);
+    // steep real ramp: -0.5 Hz per update
+    ok = j.feed(49.380).action == A::HOLD;
+    ok &= j.feed(48.880).action == A::PUBLISH;
+    ok &= j.feed(48.380).action == A::PUBLISH;          // follows the trend now
+    ok &= j.feed(47.880).action == A::PUBLISH;
+    ok &= j.feed(48.300).action == A::HOLD;             // outlier against the trend
+    ok &= j.feed(47.380).action == A::PUBLISH;
+    expect("jump filter: steep ramp passes", ok);
+  }
+  {
+    JumpFilter j;
+    j.feed(50.0); j.feed(50.0);
+    bool ok = j.feed(50.48).action == A::HOLD;          // up
+    ok &= j.feed(49.70).action == A::HOLD;              // down: contradicts
+    ok &= j.feed(50.40).action == A::CLEAR;             // keeps jumping: give up
+    expect("jump filter: noise gives unknown", ok);
+  }
+  {
+    JumpFilter j; j.set_max_jump(0);
+    bool ok = j.feed(50.0).action == A::PUBLISH && j.feed(51.0).action == A::PUBLISH;
+    expect("jump filter: max_jump 0 turns it off", ok);
+  }
   printf(fails ? "\n%d FAILED\n" : "\nall passed\n", fails);
   return fails ? 1 : 0;
 }

@@ -9,6 +9,7 @@ from esphome.components.esp32 import (
     VARIANT_ESP32,
     VARIANT_ESP32C3,
     VARIANT_ESP32S3,
+    add_idf_sdkconfig_option,
     get_esp32_variant,
 )
 import esphome.config_validation as cv
@@ -37,6 +38,8 @@ CONF_CALIBRATION_PPM = "calibration_ppm"
 CONF_NOMINAL_FREQUENCY = "nominal_frequency"
 CONF_SAMPLE_RATE = "sample_rate"
 CONF_MIN_SIGNAL_LEVEL = "min_signal_level"
+CONF_MIN_QUALITY = "min_quality"
+CONF_MAX_JUMP = "max_jump"
 
 grid_frequency_ns = cg.esphome_ns.namespace("grid_frequency")
 GridFrequencyComponent = grid_frequency_ns.class_(
@@ -81,6 +84,11 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Optional(CONF_MIN_SIGNAL_LEVEL, default=1.0): cv.float_range(
             min=0.0, max=100.0
         ),
+        cv.Optional(CONF_MIN_QUALITY, default=30.0): cv.float_range(
+            min=0.0, max=100.0
+        ),
+        # Hz; 0 turns the jump filter off
+        cv.Optional(CONF_MAX_JUMP, default=0.05): cv.float_range(min=0.0, max=5.0),
         cv.Optional(CONF_FREQUENCY): sensor.sensor_schema(
             unit_of_measurement=UNIT_HERTZ,
             accuracy_decimals=4,
@@ -103,13 +111,16 @@ CONFIG_SCHEMA = cv.Schema(
             icon="mdi:check-decagram-outline",
         ),
     }
-).extend(cv.polling_component_schema("1s"))
+).extend(cv.polling_component_schema("3s"))
 
 
 async def to_code(config):
     if include_builtin_idf_component is not None:
         # the continuous ADC driver lives in ESP-IDF's esp_adc component
         include_builtin_idf_component("esp_adc")
+    # Keep the ADC interrupt running while the flash is written (NVS,
+    # preferences). Without it the ESP32-S3 can stop delivering samples.
+    add_idf_sdkconfig_option("CONFIG_ADC_CONTINUOUS_ISR_IRAM_SAFE", True)
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
     cg.add(var.set_gpio(config[CONF_PIN]))
@@ -117,6 +128,8 @@ async def to_code(config):
     cg.add(var.set_calibration_ppm(config[CONF_CALIBRATION_PPM]))
     cg.add(var.set_sample_rate(config[CONF_SAMPLE_RATE]))
     cg.add(var.set_min_signal_level(config[CONF_MIN_SIGNAL_LEVEL]))
+    cg.add(var.set_min_quality(config[CONF_MIN_QUALITY]))
+    cg.add(var.set_max_jump(config[CONF_MAX_JUMP]))
     if conf := config.get(CONF_FREQUENCY):
         cg.add(var.set_frequency_sensor(await sensor.new_sensor(conf)))
     if conf := config.get(CONF_SIGNAL_LEVEL):

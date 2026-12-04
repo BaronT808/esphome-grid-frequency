@@ -27,7 +27,7 @@ wifi:
 sensor:
   - platform: grid_frequency
     pin: GPIO1
-    update_interval: 1s
+    update_interval: 3s
     # Fixed correction for the crystal, see README
     calibration_ppm: 0
     frequency:

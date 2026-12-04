@@ -13,6 +13,7 @@
 
 #include <cmath>
 #include <esp_idf_version.h>
+#include <esp_attr.h>
 #include <esp_timer.h>
 
 namespace esphome {
@@ -24,12 +25,22 @@ static const char *const TAG = "grid_frequency";
 static constexpr uint32_t ESTIMATOR_RATE = 5000;
 // Ignore the first seconds after start (DMA settles, Wi-Fi connects).
 static constexpr int64_t WARMUP_US = 5LL * 1000 * 1000;
+// Settling time after the ADC was restarted.
+static constexpr int64_t RESTART_WARMUP_US = 1LL * 1000 * 1000;
 // Publish frequencies only after the sample rate was measured this long.
 static constexpr double MIN_RATE_SPAN_S = 60.0;
+// Watchdog: restart the ADC when no samples arrived for this long.
+static constexpr int64_t STALL_US = 500LL * 1000;
+// Retry interval when the ADC could not be started again.
+static constexpr int64_t RETRY_US = 5LL * 1000 * 1000;
+
+// Set from the ADC interrupt when the driver's buffer overflowed. Kept in
+// internal RAM so the interrupt can run while the flash cache is off.
+static DRAM_ATTR volatile bool s_overflow = false;
 
 static bool IRAM_ATTR on_pool_overflow(adc_continuous_handle_t handle, const adc_continuous_evt_data_t *edata,
                                        void *user_data) {
-  static_cast<GridFrequencyComponent *>(user_data)->overflow_ = true;
+  s_overflow = true;
   return false;
 }
 
@@ -41,6 +52,20 @@ void GridFrequencyComponent::setup() {
     return;
   }
 
+  this->decimation_ = this->sample_rate_ / ESTIMATOR_RATE;
+  if (this->decimation_ < 1)
+    this->decimation_ = 1;
+  this->estimator_.configure(static_cast<double>(this->sample_rate_) / this->decimation_, this->nominal_,
+                             (1 << SOC_ADC_DIGI_MAX_BITWIDTH) - 1);
+
+  if (!this->start_adc_()) {
+    this->mark_failed();
+    return;
+  }
+  this->last_data_us_ = esp_timer_get_time();
+}
+
+bool GridFrequencyComponent::start_adc_() {
   adc_continuous_handle_cfg_t handle_cfg{};
   // about one second of buffer, so a busy main loop (Bluetooth proxy,
   // Wi-Fi reconnects) does not lose samples
@@ -48,8 +73,8 @@ void GridFrequencyComponent::setup() {
   handle_cfg.conv_frame_size = sizeof(this->buffer_);
   if (adc_continuous_new_handle(&handle_cfg, &this->handle_) != ESP_OK) {
     ESP_LOGE(TAG, "Could not create the ADC continuous driver");
-    this->mark_failed();
-    return;
+    this->handle_ = nullptr;
+    return false;
   }
 
   adc_digi_pattern_config_t pattern{};
@@ -74,44 +99,74 @@ void GridFrequencyComponent::setup() {
 #endif
   if (adc_continuous_config(this->handle_, &config) != ESP_OK) {
     ESP_LOGE(TAG, "Could not configure the ADC");
-    this->mark_failed();
-    return;
+    adc_continuous_deinit(this->handle_);
+    this->handle_ = nullptr;
+    return false;
   }
 
   adc_continuous_evt_cbs_t callbacks{};
   callbacks.on_pool_ovf = on_pool_overflow;
-  adc_continuous_register_event_callbacks(this->handle_, &callbacks, this);
-
-  this->decimation_ = this->sample_rate_ / ESTIMATOR_RATE;
-  if (this->decimation_ < 1)
-    this->decimation_ = 1;
-  this->estimator_.configure(static_cast<double>(this->sample_rate_) / this->decimation_, this->nominal_,
-                             (1 << SOC_ADC_DIGI_MAX_BITWIDTH) - 1);
+  adc_continuous_register_event_callbacks(this->handle_, &callbacks, nullptr);
 
   if (adc_continuous_start(this->handle_) != ESP_OK) {
     ESP_LOGE(TAG, "Could not start the ADC");
-    this->mark_failed();
-    return;
+    adc_continuous_deinit(this->handle_);
+    this->handle_ = nullptr;
+    return false;
   }
+  return true;
+}
+
+void GridFrequencyComponent::stop_adc_() {
+  if (this->handle_ == nullptr)
+    return;
+  adc_continuous_stop(this->handle_);
+  adc_continuous_deinit(this->handle_);
+  this->handle_ = nullptr;
+}
+
+void GridFrequencyComponent::restart_adc_() {
+  this->restarts_++;
+  this->stop_adc_();
+  s_overflow = false;
+  // the measurement starts over: new phase history and rate measurement
+  this->estimator_.reset();
+  this->jump_filter_.reset();
+  this->dec_count_ = this->dec_sum_ = 0;
+  this->base_set_ = false;
+  const int64_t now = esp_timer_get_time();
+  this->last_data_us_ = now;
+  this->warmup_until_us_ = now + RESTART_WARMUP_US;
+  if (!this->start_adc_())
+    ESP_LOGE(TAG, "Restarting the ADC failed, trying again in %d s", (int) (RETRY_US / 1000000));
 }
 
 void GridFrequencyComponent::loop() { this->read_samples_(); }
 
 void GridFrequencyComponent::read_samples_() {
-  if (this->handle_ == nullptr)
+  if (this->is_failed())
     return;
+  const int64_t now = esp_timer_get_time();
+  if (this->handle_ == nullptr) {
+    // an earlier restart failed
+    if (now - this->last_data_us_ > RETRY_US)
+      this->restart_adc_();
+    return;
+  }
 
-  if (this->overflow_) {
+  if (s_overflow) {
     // Samples were lost: the phase history and the rate measurement are no
     // longer continuous.
-    this->overflow_ = false;
+    s_overflow = false;
     this->overflows_++;
     ESP_LOGW(TAG, "ADC buffer overflow, restarting the measurement");
     this->estimator_.reset();
+    this->jump_filter_.reset();
     this->dec_count_ = this->dec_sum_ = 0;
     this->base_set_ = false;
   }
 
+  const uint64_t before = this->raw_count_;
   uint32_t got = 0;
   while (adc_continuous_read(this->handle_, this->buffer_, sizeof(this->buffer_), &got, 0) == ESP_OK) {
     for (uint32_t i = 0; i + SOC_ADC_DIGI_RESULT_BYTES <= got; i += SOC_ADC_DIGI_RESULT_BYTES) {
@@ -137,7 +192,19 @@ void GridFrequencyComponent::read_samples_() {
   // The buffer is drained now, so this time stamp belongs to the newest sample
   // within one frame (a few milliseconds).
   this->last_read_us_ = esp_timer_get_time();
-  if (!this->base_set_ && this->last_read_us_ > WARMUP_US) {
+
+  if (this->raw_count_ != before) {
+    this->last_data_us_ = this->last_read_us_;
+  } else if (this->last_read_us_ - this->last_data_us_ > STALL_US) {
+    // Watchdog: the driver stopped delivering samples (seen on the ESP32-S3
+    // after flash writes). Start it again.
+    ESP_LOGW(TAG, "No ADC data for %.1f s, restarting the ADC",
+             (this->last_read_us_ - this->last_data_us_) / 1e6);
+    this->restart_adc_();
+    return;
+  }
+
+  if (!this->base_set_ && this->last_read_us_ > WARMUP_US && this->last_read_us_ > this->warmup_until_us_) {
     this->base_count_ = this->raw_count_;
     this->base_us_ = this->last_read_us_;
     this->base_set_ = true;
@@ -173,23 +240,30 @@ void GridFrequencyComponent::update() {
   if (this->frequency_sensor_ == nullptr)
     return;
   const double span = this->base_set_ ? (this->last_read_us_ - this->base_us_) / 1e6 : 0.0;
-  if (!r.valid || span < MIN_RATE_SPAN_S || level < this->min_signal_level_) {
+  if (!r.valid || span < MIN_RATE_SPAN_S || level < this->min_signal_level_ ||
+      r.quality * 100.0f < this->min_quality_) {
     this->frequency_sensor_->publish_state(NAN);
+    this->jump_filter_.reset();
     return;
   }
   const double frequency = r.frequency * (1.0 + this->calibration_ppm_ * 1e-6);
-  this->frequency_sensor_->publish_state(frequency);
+  const JumpFilter::Output out = this->jump_filter_.feed(frequency);
+  switch (out.action) {
+    case JumpFilter::Action::PUBLISH:
+      this->frequency_sensor_->publish_state(out.value);
+      break;
+    case JumpFilter::Action::HOLD:
+      ESP_LOGD(TAG, "Jump to %.4f Hz held back until the next value confirms it", frequency);
+      break;
+    case JumpFilter::Action::CLEAR:
+      this->frequency_sensor_->publish_state(NAN);
+      break;
+  }
   ESP_LOGV(TAG, "f=%.4f Hz level=%.1f%% quality=%.0f%% residual=%.3f rad rate=%.2f Hz", frequency, level,
            r.quality * 100.0f, r.residual, this->measured_rate_);
 }
 
-void GridFrequencyComponent::on_shutdown() {
-  if (this->handle_ != nullptr) {
-    adc_continuous_stop(this->handle_);
-    adc_continuous_deinit(this->handle_);
-    this->handle_ = nullptr;
-  }
-}
+void GridFrequencyComponent::on_shutdown() { this->stop_adc_(); }
 
 void GridFrequencyComponent::dump_config() {
   ESP_LOGCONFIG(TAG, "Grid frequency:");
@@ -199,10 +273,20 @@ void GridFrequencyComponent::dump_config() {
                 (unsigned) this->decimation_);
   ESP_LOGCONFIG(TAG, "  Calibration: %.2f ppm", this->calibration_ppm_);
   ESP_LOGCONFIG(TAG, "  Minimum signal level: %.1f %%", this->min_signal_level_);
+  ESP_LOGCONFIG(TAG, "  Minimum quality: %.0f %%", this->min_quality_);
+  if (this->jump_filter_.max_jump() > 0) {
+    ESP_LOGCONFIG(TAG, "  Jump filter: %.0f mHz", this->jump_filter_.max_jump() * 1000);
+  } else {
+    ESP_LOGCONFIG(TAG, "  Jump filter: off");
+  }
   if (this->measured_rate_ > 0)
     ESP_LOGCONFIG(TAG, "  Measured sample rate: %.3f Hz", this->measured_rate_);
   if (this->overflows_ > 0)
     ESP_LOGCONFIG(TAG, "  Buffer overflows: %u", (unsigned) this->overflows_);
+  if (this->restarts_ > 0)
+    ESP_LOGCONFIG(TAG, "  ADC restarts (watchdog): %u", (unsigned) this->restarts_);
+  if (this->jump_filter_.rejected() > 0)
+    ESP_LOGCONFIG(TAG, "  Rejected outliers: %u", (unsigned) this->jump_filter_.rejected());
   LOG_UPDATE_INTERVAL(this);
   LOG_SENSOR("  ", "Frequency", this->frequency_sensor_);
   LOG_SENSOR("  ", "Signal level", this->signal_level_sensor_);

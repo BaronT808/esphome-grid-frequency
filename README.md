@@ -13,8 +13,8 @@ house radiates. The result appears in Home Assistant as a sensor with about 1 mH
 Works on its own or together with other ESPHome functions, e.g. a Bluetooth proxy.
 It is the local, independent source for the [Grid Frequency Monitor](https://github.com/BaronT808/ha-grid-frequency-monitor) integration.
 
-> ⚠️ **Early version, not yet tested on real hardware.** The measuring core passes the tests with
-> simulated signals; real-world results are still to come.
+> ℹ️ **Early version.** Tested on an ESP32 (WROOM-32D, GPIO34) and an ESP32-S3 (GPIO1): both agree
+> with public reference sources within 1–3 mHz. The ESP32-C3 is not tested on hardware yet.
 
 ### 1. About this project
 
@@ -31,7 +31,7 @@ by **Bertrik Sikken / revspace** – see section 8.
 |---|---|
 | ESP32, ESP32-C3 or ESP32-S3 | e.g. Luatos CORE-ESP32-C3 or any ESP32 DevKit |
 | About 20 cm insulated wire | e.g. a Dupont jumper wire; thickness does not matter |
-| USB power supply | a normal phone charger |
+| USB power supply | a normal phone charger **in a wall socket** – not a power bank (see below) |
 | ESPHome | e.g. the ESPHome Device Builder app in Home Assistant |
 
 ### 3. Wiring
@@ -49,6 +49,11 @@ by **Bertrik Sikken / revspace** – see section 8.
   Do not wrap it around and never connect it to the mains.
 - Only ADC1 pins work, because ADC2 is blocked while Wi-Fi is on.
 
+> ⚠️ **Power the ESP from a USB charger in a wall socket – not from a power bank** or a laptop on
+> battery. The antenna measures against the mains, and the charger provides that reference. Many
+> power banks also switch off on their own because an ESP draws so little current, so the ESP keeps
+> restarting.
+
 ### 4. Configuration
 
 ```yaml
@@ -59,7 +64,7 @@ external_components:
 sensor:
   - platform: grid_frequency
     pin: GPIO3
-    update_interval: 1s
+    update_interval: 3s
     calibration_ppm: 0
     frequency:
       name: "Grid frequency"
@@ -74,10 +79,12 @@ Complete examples for every chip and one with a Bluetooth proxy are in the folde
 | Option | Default | What it does |
 |---|---|---|
 | `pin` | – | ADC1 pin with the antenna |
-| `update_interval` | `1s` | Measuring window. Longer = steadier value. With a weak signal use `5s` or `10s`. |
+| `update_interval` | `3s` | Measuring window. Longer = steadier value and fewer database entries. With a weak signal use `5s` or `10s`. |
 | `calibration_ppm` | `0` | Correction for the crystal of your board (section 6) |
 | `nominal_frequency` | `50` | `60` for 60 Hz grids |
 | `min_signal_level` | `1` | Below this signal level (%) no frequency is published |
+| `min_quality` | `30` | Below this signal quality (%) no frequency is published ("unknown" instead of a wrong value) |
+| `max_jump` | `0.05` | Jump filter in Hz. A value that jumps further than this is held back for one update and only published if the next value confirms it. `0` turns the filter off. |
 | `sample_rate` | `20000` | ADC sample rate in Hz (normally leave it) |
 
 ### 5. Sensors and finding a good spot
@@ -103,7 +110,10 @@ Complete examples for every chip and one with a Bluetooth proxy are in the folde
 | What you see | Meaning |
 |---|---|
 | Frequency "unknown" in the first minute | Normal: the sample rate is measured first. |
-| Frequency stays "unknown" | Signal level below `min_signal_level`. Move the wire closer to a power cable. |
+| Frequency stays "unknown" | Signal level below `min_signal_level` or quality below `min_quality`. Move the wire closer to a power cable. |
+| Signal level jumps around, device keeps disconnecting | Usually a power bank. Use a USB charger in a wall socket (section 3). |
+| `No ADC data … restarting the ADC` in the log | The ADC stopped delivering samples (seen on the ESP32-S3). The component restarts it by itself; the frequency is back after about one minute. |
+| `Jump to … held back` in the log | The jump filter is checking an unusual value. Normal now and then; if it happens constantly, the signal is poor. |
 | Value jumps by several mHz | Weak signal. Increase `update_interval` to `5s` or `10s`. |
 | `ADC buffer overflow` in the log | The ESP was too busy to read the samples. The measurement restarts by itself. If it happens often, increase `update_interval` or remove other heavy components. |
 | `GPIO… is not an ADC1 pin` | Choose a pin from the table in section 3. |
@@ -137,8 +147,9 @@ im Haus abstrahlt. Das Ergebnis erscheint in Home Assistant als Sensor mit etwa 
 Läuft allein oder zusammen mit anderen ESPHome-Funktionen, z. B. einem Bluetooth-Proxy.
 Es ist die lokale, unabhängige Quelle für die Integration [Grid Frequency Monitor](https://github.com/BaronT808/ha-grid-frequency-monitor).
 
-> ⚠️ **Frühe Version, noch nicht mit echter Hardware getestet.** Der Rechenkern besteht die Tests mit
-> simulierten Signalen; Ergebnisse aus der Praxis stehen noch aus.
+> ℹ️ **Frühe Version.** Getestet auf einem ESP32 (WROOM-32D, GPIO34) und einem ESP32-S3 (GPIO1):
+> Beide stimmen auf 1–3 mHz mit öffentlichen Referenzquellen überein. Der ESP32-C3 ist noch nicht mit
+> echter Hardware getestet.
 
 ### 1. Über dieses Projekt
 
@@ -155,7 +166,7 @@ von **Bertrik Sikken / revspace** – siehe Abschnitt 8.
 |---|---|
 | ESP32, ESP32-C3 oder ESP32-S3 | z. B. Luatos CORE-ESP32-C3 oder ein beliebiges ESP32-DevKit |
 | Etwa 20 cm isolierter Draht | z. B. ein Dupont-Steckkabel; die Dicke ist egal |
-| USB-Netzteil | ein normales Handy-Ladegerät |
+| USB-Netzteil | ein normales Handy-Ladegerät **in der Steckdose** – keine Powerbank (siehe unten) |
 | ESPHome | z. B. die App ESPHome Device Builder in Home Assistant |
 
 ### 3. Verdrahtung
@@ -173,6 +184,11 @@ von **Bertrik Sikken / revspace** – siehe Abschnitt 8.
   neben das Kabel führen. Nicht darum wickeln und niemals mit dem Stromnetz verbinden.
 - Nur ADC1-Pins funktionieren, weil ADC2 bei eingeschaltetem WLAN belegt ist.
 
+> ⚠️ **Den ESP über ein USB-Netzteil an der Steckdose versorgen – nicht über eine Powerbank** oder
+> einen Laptop im Akkubetrieb. Die Antenne misst gegen das Stromnetz, und das Netzteil liefert dafür
+> den Bezug. Viele Powerbanks schalten sich außerdem von selbst ab, weil ein ESP so wenig Strom
+> braucht – der ESP startet dann ständig neu.
+
 ### 4. Konfiguration
 
 ```yaml
@@ -183,7 +199,7 @@ external_components:
 sensor:
   - platform: grid_frequency
     pin: GPIO3
-    update_interval: 1s
+    update_interval: 3s
     calibration_ppm: 0
     frequency:
       name: "Netzfrequenz"
@@ -198,10 +214,12 @@ Vollständige Beispiele für jeden Chip und eines mit Bluetooth-Proxy liegen im 
 | Option | Standard | Was sie macht |
 |---|---|---|
 | `pin` | – | ADC1-Pin mit der Antenne |
-| `update_interval` | `1s` | Messfenster. Länger = ruhigerer Wert. Bei schwachem Signal `5s` oder `10s` nehmen. |
+| `update_interval` | `3s` | Messfenster. Länger = ruhigerer Wert und weniger Datenbankeinträge. Bei schwachem Signal `5s` oder `10s` nehmen. |
 | `calibration_ppm` | `0` | Korrektur für den Quarz deines Boards (Abschnitt 6) |
 | `nominal_frequency` | `50` | `60` für 60-Hz-Netze |
 | `min_signal_level` | `1` | Unterhalb dieser Signalstärke (%) wird keine Frequenz gemeldet |
+| `min_quality` | `30` | Unterhalb dieser Signalqualität (%) wird keine Frequenz gemeldet („unbekannt“ statt eines falschen Werts) |
+| `max_jump` | `0.05` | Sprungfilter in Hz. Ein Wert, der weiter springt, wird einen Messzyklus zurückgehalten und nur gemeldet, wenn der nächste Wert ihn bestätigt. `0` schaltet den Filter ab. |
 | `sample_rate` | `20000` | ADC-Abtastrate in Hz (normalerweise so lassen) |
 
 ### 5. Sensoren und guten Platz finden
@@ -228,7 +246,10 @@ Vollständige Beispiele für jeden Chip und eines mit Bluetooth-Proxy liegen im 
 | Was du siehst | Bedeutung |
 |---|---|
 | Frequenz in der ersten Minute „unbekannt“ | Normal: Zuerst wird die Abtastrate gemessen. |
-| Frequenz bleibt „unbekannt“ | Signalstärke unter `min_signal_level`. Den Draht näher an ein Netzkabel legen. |
+| Frequenz bleibt „unbekannt“ | Signalstärke unter `min_signal_level` oder Qualität unter `min_quality`. Den Draht näher an ein Netzkabel legen. |
+| Signalstärke springt, Gerät ist immer wieder nicht erreichbar | Meist eine Powerbank. Ein USB-Netzteil an der Steckdose nehmen (Abschnitt 3). |
+| `No ADC data … restarting the ADC` im Log | Der ADC hat keine Messwerte mehr geliefert (beim ESP32-S3 beobachtet). Die Komponente startet ihn selbst neu; nach etwa einer Minute ist die Frequenz wieder da. |
+| `Jump to … held back` im Log | Der Sprungfilter prüft einen ungewöhnlichen Wert. Ab und zu normal; passiert das ständig, ist das Signal schlecht. |
 | Wert springt um mehrere mHz | Schwaches Signal. `update_interval` auf `5s` oder `10s` erhöhen. |
 | `ADC buffer overflow` im Log | Der ESP war zu beschäftigt, um die Messwerte abzuholen. Die Messung startet von selbst neu. Passiert das oft, `update_interval` erhöhen oder andere aufwendige Komponenten entfernen. |
 | `GPIO… is not an ADC1 pin` | Einen Pin aus der Tabelle in Abschnitt 3 wählen. |

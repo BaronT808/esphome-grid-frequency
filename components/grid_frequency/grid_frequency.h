@@ -4,6 +4,7 @@
 
 #include "esphome/core/component.h"
 #include "esphome/components/sensor/sensor.h"
+#include "jump_filter.h"
 #include "phase_estimator.h"
 
 #include <esp_adc/adc_continuous.h>
@@ -18,6 +19,8 @@ class GridFrequencyComponent : public PollingComponent {
   void set_calibration_ppm(float ppm) { this->calibration_ppm_ = ppm; }
   void set_sample_rate(uint32_t rate) { this->sample_rate_ = rate; }
   void set_min_signal_level(float percent) { this->min_signal_level_ = percent; }
+  void set_min_quality(float percent) { this->min_quality_ = percent; }
+  void set_max_jump(float hz) { this->jump_filter_.set_max_jump(hz); }
 
   void set_frequency_sensor(sensor::Sensor *s) { this->frequency_sensor_ = s; }
   void set_signal_level_sensor(sensor::Sensor *s) { this->signal_level_sensor_ = s; }
@@ -30,10 +33,10 @@ class GridFrequencyComponent : public PollingComponent {
   void on_shutdown() override;
   float get_setup_priority() const override { return setup_priority::DATA; }
 
-  // set from the ADC driver when its buffer overflowed
-  volatile bool overflow_{false};
-
  protected:
+  bool start_adc_();
+  void stop_adc_();
+  void restart_adc_();
   void read_samples_();
   void refine_sample_rate_();
 
@@ -42,6 +45,7 @@ class GridFrequencyComponent : public PollingComponent {
   float calibration_ppm_{0.0f};
   uint32_t sample_rate_{20000};
   float min_signal_level_{1.0f};
+  float min_quality_{30.0f};
 
   sensor::Sensor *frequency_sensor_{nullptr};
   sensor::Sensor *signal_level_sensor_{nullptr};
@@ -52,6 +56,7 @@ class GridFrequencyComponent : public PollingComponent {
   adc_channel_t channel_{ADC_CHANNEL_0};
 
   PhaseEstimator estimator_;
+  JumpFilter jump_filter_;
   uint32_t decimation_{4};
   uint32_t dec_count_{0};
   uint32_t dec_sum_{0};
@@ -65,6 +70,11 @@ class GridFrequencyComponent : public PollingComponent {
   bool base_set_{false};
   double measured_rate_{0.0};
   uint32_t overflows_{0};
+
+  // Watchdog: time of the last sample and how often the ADC was restarted.
+  int64_t last_data_us_{0};
+  int64_t warmup_until_us_{0};
+  uint32_t restarts_{0};
 
   uint8_t buffer_[256];
 };
