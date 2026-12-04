@@ -1,0 +1,73 @@
+// Grid frequency measurement for ESPHome
+// Copyright (C) 2026 BaronT808 – GPL-3.0
+#pragma once
+
+#include "esphome/core/component.h"
+#include "esphome/components/sensor/sensor.h"
+#include "phase_estimator.h"
+
+#include <esp_adc/adc_continuous.h>
+
+namespace esphome {
+namespace grid_frequency {
+
+class GridFrequencyComponent : public PollingComponent {
+ public:
+  void set_gpio(int gpio) { this->gpio_ = gpio; }
+  void set_nominal_frequency(int nominal) { this->nominal_ = nominal; }
+  void set_calibration_ppm(float ppm) { this->calibration_ppm_ = ppm; }
+  void set_sample_rate(uint32_t rate) { this->sample_rate_ = rate; }
+  void set_min_signal_level(float percent) { this->min_signal_level_ = percent; }
+
+  void set_frequency_sensor(sensor::Sensor *s) { this->frequency_sensor_ = s; }
+  void set_signal_level_sensor(sensor::Sensor *s) { this->signal_level_sensor_ = s; }
+  void set_quality_sensor(sensor::Sensor *s) { this->quality_sensor_ = s; }
+
+  void setup() override;
+  void loop() override;
+  void update() override;
+  void dump_config() override;
+  void on_shutdown() override;
+  float get_setup_priority() const override { return setup_priority::DATA; }
+
+  // set from the ADC driver when its buffer overflowed
+  volatile bool overflow_{false};
+
+ protected:
+  void read_samples_();
+  void refine_sample_rate_();
+
+  int gpio_{-1};
+  int nominal_{50};
+  float calibration_ppm_{0.0f};
+  uint32_t sample_rate_{20000};
+  float min_signal_level_{1.0f};
+
+  sensor::Sensor *frequency_sensor_{nullptr};
+  sensor::Sensor *signal_level_sensor_{nullptr};
+  sensor::Sensor *quality_sensor_{nullptr};
+
+  adc_continuous_handle_t handle_{nullptr};
+  adc_unit_t unit_{ADC_UNIT_1};
+  adc_channel_t channel_{ADC_CHANNEL_0};
+
+  PhaseEstimator estimator_;
+  uint32_t decimation_{4};
+  uint32_t dec_count_{0};
+  uint32_t dec_sum_{0};
+
+  // Measured sample rate: samples counted against the ESP timer, which runs
+  // from the same crystal. Refined over a growing time span.
+  uint64_t raw_count_{0};
+  int64_t last_read_us_{0};
+  uint64_t base_count_{0};
+  int64_t base_us_{0};
+  bool base_set_{false};
+  double measured_rate_{0.0};
+  uint32_t overflows_{0};
+
+  uint8_t buffer_[256];
+};
+
+}  // namespace grid_frequency
+}  // namespace esphome

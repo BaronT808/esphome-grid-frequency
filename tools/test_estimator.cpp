@@ -1,0 +1,64 @@
+// Host test for the phase estimator:
+//   g++ -O2 -std=c++17 -I components tools/test_estimator.cpp -o test && ./test
+#include <cstdio>
+#include <cmath>
+#include <random>
+#include "grid_frequency/phase_estimator.h"
+using namespace esphome::grid_frequency;
+
+struct Run { double mean_err, max_err, quality, level; int n; };
+
+// f(t) = f0 + ramp*t (+ step at step_t)
+static Run run(double f0, double seconds, double amp, double noise, double harmonic,
+               double fs = 5000, double fs_assumed = 0, double ramp = 0,
+               double step_t = -1, double step = 0, double window = 1.0) {
+  PhaseEstimator est;
+  est.configure(fs_assumed > 0 ? fs_assumed : fs, 50.0, 2048.0);
+  std::mt19937 rng(7); std::normal_distribution<double> nd(0.0, noise > 0 ? noise : 1e-9);
+  double phase = 0.7, sum = 0, mx = 0, q = 0, lv = 0; int n = 0;
+  const long per_window = (long)(fs * window);
+  for (long k = 1; k <= (long)(fs * seconds); k++) {
+    double t = k / fs;
+    double f = f0 + ramp * t + ((step_t >= 0 && t >= step_t) ? step : 0);
+    phase += 2 * M_PI * f / fs;
+    est.add(1800 + amp * std::cos(phase) + harmonic * amp * std::cos(3 * phase + 0.3) + nd(rng));
+    if (k % per_window == 0) {
+      EstimatorResult r = est.take_result();
+      double centre = r.time;
+      if (!r.valid || t < 3.0 + window) continue;
+      if (step_t >= 0 && std::fabs(t - step_t) < 2.0) continue;  // window spans the step
+      double truth = f0 + ramp * centre + ((step_t >= 0 && centre >= step_t) ? step : 0);
+      double err = std::fabs(r.frequency - truth);
+      sum += err; if (err > mx) mx = err;
+      q += r.quality; lv += r.level; n++;
+    }
+  }
+  return {n ? sum / n : 1e9, mx, n ? q / n : 0, n ? lv / n : 0, n};
+}
+
+int main() {
+  int fails = 0;
+  auto check = [&](const char *name, Run r, double mean_lim, double max_lim) {
+    bool ok = r.n > 0 && r.mean_err <= mean_lim && r.max_err <= max_lim;
+    printf("%-38s mean %8.4f mHz  max %8.4f mHz  quality %.2f level %.3f  %s\n", name,
+           r.mean_err * 1000, r.max_err * 1000, r.quality, r.level, ok ? "OK" : "FAIL");
+    if (!ok) fails++;
+  };
+  check("clean 49.987 Hz", run(49.987, 30, 500, 0, 0), 0.02e-3, 0.05e-3);
+  check("clean 50.123 Hz", run(50.123, 30, 500, 0, 0), 0.02e-3, 0.05e-3);
+  check("strong 3rd harmonic (50 %)", run(50.02, 30, 500, 5, 0.5), 0.2e-3, 0.5e-3);
+  check("49.0 Hz (load shedding)", run(49.0, 30, 500, 5, 0.2), 0.2e-3, 0.5e-3);
+  check("47.5 Hz (collapse limit)", run(47.5, 30, 500, 5, 0.2), 0.5e-3, 1e-3);
+  check("51.5 Hz", run(51.5, 30, 500, 5, 0.2), 0.5e-3, 1e-3);
+  check("weak antenna (SNR ~0 dB), 1 s window", run(49.993, 120, 60, 40, 0.3), 8e-3, 25e-3);
+  check("weak antenna (SNR ~0 dB), 10 s window", run(49.993, 600, 60, 40, 0.3, 5000, 0, 0, -1, 0, 10), 0.5e-3, 1.5e-3);
+  check("very weak (SNR -9 dB), 10 s window", run(50.004, 600, 20, 40, 0.3, 5000, 0, 0, -1, 0, 10), 1.5e-3, 5e-3);
+  check("ramp -50 mHz/s", run(50.0, 20, 500, 5, 0.2, 5000, 0, -0.05), 0.5e-3, 1e-3);
+  check("step +100 mHz", run(49.95, 30, 500, 5, 0.2, 5000, 0, 0, 15.0, 0.1), 0.2e-3, 0.5e-3);
+  check("sample rate 5000.37 Hz (real ADC)", run(50.01, 30, 500, 5, 0.2, 5000.37, 5000.37), 0.2e-3, 0.5e-3);
+  Run off = run(50.0, 30, 500, 0, 0, 5000, 5000 * (1 + 20e-6));
+  printf("%-38s mean %8.4f mHz (expected ~1.0 mHz for 20 ppm)\n", "assumed rate off by 20 ppm", off.mean_err * 1000);
+  if (std::fabs(off.mean_err - 1.0e-3) > 0.05e-3) { printf("FAIL\n"); fails++; }
+  printf(fails ? "\n%d FAILED\n" : "\nall passed\n", fails);
+  return fails ? 1 : 0;
+}

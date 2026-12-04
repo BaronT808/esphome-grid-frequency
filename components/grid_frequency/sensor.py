@@ -1,0 +1,117 @@
+"""ESPHome sensor platform: measure the mains frequency with the ADC.
+
+Copyright (C) 2026 BaronT808 – GPL-3.0
+"""
+
+import esphome.codegen as cg
+from esphome.components import sensor
+from esphome.components.esp32 import (
+    VARIANT_ESP32,
+    VARIANT_ESP32C3,
+    VARIANT_ESP32S3,
+    get_esp32_variant,
+)
+import esphome.config_validation as cv
+from esphome.const import (
+    CONF_FREQUENCY,
+    CONF_ID,
+    CONF_PIN,
+    DEVICE_CLASS_FREQUENCY,
+    ENTITY_CATEGORY_DIAGNOSTIC,
+    STATE_CLASS_MEASUREMENT,
+    UNIT_HERTZ,
+    UNIT_PERCENT,
+)
+
+DEPENDENCIES = ["esp32"]
+CODEOWNERS = ["@BaronT808"]
+
+CONF_SIGNAL_LEVEL = "signal_level"
+CONF_QUALITY = "quality"
+CONF_CALIBRATION_PPM = "calibration_ppm"
+CONF_NOMINAL_FREQUENCY = "nominal_frequency"
+CONF_SAMPLE_RATE = "sample_rate"
+CONF_MIN_SIGNAL_LEVEL = "min_signal_level"
+
+grid_frequency_ns = cg.esphome_ns.namespace("grid_frequency")
+GridFrequencyComponent = grid_frequency_ns.class_(
+    "GridFrequencyComponent", cg.PollingComponent
+)
+
+# Only ADC1 works together with Wi-Fi.
+ADC1_PINS = {
+    VARIANT_ESP32: [32, 33, 34, 35, 36, 37, 38, 39],
+    VARIANT_ESP32C3: [0, 1, 2, 3, 4],
+    VARIANT_ESP32S3: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+}
+
+
+def _validate_pin(value):
+    value = cv.Coerce(str)(value).upper()
+    number = cv.int_(value[4:] if value.startswith("GPIO") else value)
+    variant = get_esp32_variant()
+    if variant not in ADC1_PINS:
+        raise cv.Invalid(
+            f"grid_frequency supports ESP32, ESP32-C3 and ESP32-S3, not {variant}"
+        )
+    if number not in ADC1_PINS[variant]:
+        allowed = ", ".join(f"GPIO{p}" for p in ADC1_PINS[variant])
+        raise cv.Invalid(
+            f"GPIO{number} is not an ADC1 pin on {variant}. Use one of: {allowed}"
+        )
+    return number
+
+
+CONFIG_SCHEMA = cv.Schema(
+    {
+        cv.GenerateID(): cv.declare_id(GridFrequencyComponent),
+        cv.Required(CONF_PIN): _validate_pin,
+        cv.Optional(CONF_NOMINAL_FREQUENCY, default=50): cv.one_of(50, 60, int=True),
+        cv.Optional(CONF_CALIBRATION_PPM, default=0.0): cv.float_range(
+            min=-200.0, max=200.0
+        ),
+        cv.Optional(CONF_SAMPLE_RATE, default=20000): cv.int_range(
+            min=20000, max=40000
+        ),
+        cv.Optional(CONF_MIN_SIGNAL_LEVEL, default=1.0): cv.float_range(
+            min=0.0, max=100.0
+        ),
+        cv.Optional(CONF_FREQUENCY): sensor.sensor_schema(
+            unit_of_measurement=UNIT_HERTZ,
+            accuracy_decimals=4,
+            device_class=DEVICE_CLASS_FREQUENCY,
+            state_class=STATE_CLASS_MEASUREMENT,
+            icon="mdi:sine-wave",
+        ),
+        cv.Optional(CONF_SIGNAL_LEVEL): sensor.sensor_schema(
+            unit_of_measurement=UNIT_PERCENT,
+            accuracy_decimals=1,
+            state_class=STATE_CLASS_MEASUREMENT,
+            entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+            icon="mdi:signal",
+        ),
+        cv.Optional(CONF_QUALITY): sensor.sensor_schema(
+            unit_of_measurement=UNIT_PERCENT,
+            accuracy_decimals=0,
+            state_class=STATE_CLASS_MEASUREMENT,
+            entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+            icon="mdi:check-decagram-outline",
+        ),
+    }
+).extend(cv.polling_component_schema("1s"))
+
+
+async def to_code(config):
+    var = cg.new_Pvariable(config[CONF_ID])
+    await cg.register_component(var, config)
+    cg.add(var.set_gpio(config[CONF_PIN]))
+    cg.add(var.set_nominal_frequency(config[CONF_NOMINAL_FREQUENCY]))
+    cg.add(var.set_calibration_ppm(config[CONF_CALIBRATION_PPM]))
+    cg.add(var.set_sample_rate(config[CONF_SAMPLE_RATE]))
+    cg.add(var.set_min_signal_level(config[CONF_MIN_SIGNAL_LEVEL]))
+    if conf := config.get(CONF_FREQUENCY):
+        cg.add(var.set_frequency_sensor(await sensor.new_sensor(conf)))
+    if conf := config.get(CONF_SIGNAL_LEVEL):
+        cg.add(var.set_signal_level_sensor(await sensor.new_sensor(conf)))
+    if conf := config.get(CONF_QUALITY):
+        cg.add(var.set_quality_sensor(await sensor.new_sensor(conf)))

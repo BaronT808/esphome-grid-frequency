@@ -1,0 +1,38 @@
+# Grid frequency meter – ESP32-C3 (e.g. Luatos CORE-ESP32-C3)
+# Wire antenna (about 20 cm insulated wire) on GPIO3, loose end free.
+esphome:
+  name: grid-frequency-esp32c3
+  friendly_name: Grid Frequency esp32c3
+
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: esp-idf
+
+external_components:
+  # While the repository is private: copy the folder "components" to
+  # /config/esphome/ and use:  source: { type: local, path: components }
+  - source: github://BaronT808/esphome-grid-frequency@main
+    components: [grid_frequency]
+
+logger:
+api:
+ota:
+  - platform: esphome
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+sensor:
+  - platform: grid_frequency
+    pin: GPIO3
+    update_interval: 1s
+    # Fixed correction for the crystal, see README
+    calibration_ppm: 0
+    frequency:
+      name: "Grid frequency"
+    signal_level:
+      name: "Grid frequency signal level"
+    quality:
+      name: "Grid frequency signal quality"

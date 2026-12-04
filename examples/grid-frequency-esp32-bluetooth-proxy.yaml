@@ -1,0 +1,41 @@
+# Grid frequency meter together with a Bluetooth proxy on a classic ESP32
+esphome:
+  name: grid-frequency-bt-proxy
+  friendly_name: Grid Frequency + BT Proxy
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+external_components:
+  - source: github://BaronT808/esphome-grid-frequency@main
+    components: [grid_frequency]
+
+logger:
+api:
+ota:
+  - platform: esphome
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+esp32_ble_tracker:
+  scan_parameters:
+    active: true
+
+bluetooth_proxy:
+  active: true
+
+sensor:
+  - platform: grid_frequency
+    pin: GPIO34
+    # Longer window = steadier value; the Bluetooth proxy keeps the CPU busy
+    update_interval: 5s
+    frequency:
+      name: "Grid frequency"
+    signal_level:
+      name: "Grid frequency signal level"
+    quality:
+      name: "Grid frequency signal quality"
