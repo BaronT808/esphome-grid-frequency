@@ -12,7 +12,7 @@ esp32:
 external_components:
   # While the repository is private: copy the folder "components" to
   # /config/esphome/ and use:  source: { type: local, path: components }
-  - source: github://BaronT808/esphome-grid-frequency@v0.2.0
+  - source: github://BaronT808/esphome-grid-frequency@main
     components: [grid_frequency]
 
 logger:

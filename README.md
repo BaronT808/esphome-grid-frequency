@@ -77,7 +77,7 @@ There are two ways:
 
 ```yaml
 external_components:
-  - source: github://BaronT808/esphome-grid-frequency@v0.2.0
+  - source: github://BaronT808/esphome-grid-frequency@main
     components: [grid_frequency]
 
 sensor:
@@ -93,9 +93,8 @@ sensor:
       name: "Grid frequency signal quality"
 ```
 
-`@v0.2.0` pins the component to this release, so it only changes when you change the number. For a newer
-version, use the number of the latest [release](https://github.com/BaronT808/esphome-grid-frequency/releases).
-`@main` always fetches the current development state – possibly untested, only for testers.
+With `@main` you get the latest version every time you install. To stay on a fixed version instead, use the
+number of a [release](https://github.com/BaronT808/esphome-grid-frequency/releases), e.g. `@v0.2.0`.
 
 Complete examples for every chip and one with a Bluetooth proxy are in the folder [`examples`](examples).
 
@@ -254,7 +253,7 @@ Es gibt zwei Wege:
 
 ```yaml
 external_components:
-  - source: github://BaronT808/esphome-grid-frequency@v0.2.0
+  - source: github://BaronT808/esphome-grid-frequency@main
     components: [grid_frequency]
 
 sensor:
@@ -270,9 +269,9 @@ sensor:
       name: "Netzfrequenz Signalqualität"
 ```
 
-`@v0.2.0` legt die Komponente auf diesen Release fest; sie ändert sich erst, wenn du die Nummer änderst. Für eine
-neuere Version die Nummer des neuesten [Releases](https://github.com/BaronT808/esphome-grid-frequency/releases)
-eintragen. `@main` holt immer den aktuellen Entwicklungsstand – eventuell ungetestet, nur für Tester.
+Mit `@main` bekommst du bei jedem Installieren die neueste Version. Wer lieber auf einem festen Stand bleibt,
+trägt stattdessen die Nummer eines [Releases](https://github.com/BaronT808/esphome-grid-frequency/releases) ein,
+z. B. `@v0.2.0`.
 
 Vollständige Beispiele für jeden Chip und eines mit Bluetooth-Proxy liegen im Ordner [`examples`](examples).
 
