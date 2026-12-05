@@ -36,3 +36,12 @@ sensor:
       name: "Grid frequency signal level"
     quality:
       name: "Grid frequency signal quality"
+    # Optional diagnostics, see README section 5
+    adc_restarts:
+      name: "Grid frequency ADC restarts"
+    buffer_overflows:
+      name: "Grid frequency buffer overflows"
+    rejected_outliers:
+      name: "Grid frequency rejected outliers"
+    measured_sample_rate:
+      name: "Grid frequency measured sample rate"

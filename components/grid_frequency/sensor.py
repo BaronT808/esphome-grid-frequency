@@ -25,6 +25,7 @@ from esphome.const import (
     DEVICE_CLASS_FREQUENCY,
     ENTITY_CATEGORY_DIAGNOSTIC,
     STATE_CLASS_MEASUREMENT,
+    STATE_CLASS_TOTAL_INCREASING,
     UNIT_HERTZ,
     UNIT_PERCENT,
 )
@@ -40,6 +41,10 @@ CONF_SAMPLE_RATE = "sample_rate"
 CONF_MIN_SIGNAL_LEVEL = "min_signal_level"
 CONF_MIN_QUALITY = "min_quality"
 CONF_MAX_JUMP = "max_jump"
+CONF_ADC_RESTARTS = "adc_restarts"
+CONF_BUFFER_OVERFLOWS = "buffer_overflows"
+CONF_REJECTED_OUTLIERS = "rejected_outliers"
+CONF_MEASURED_SAMPLE_RATE = "measured_sample_rate"
 
 grid_frequency_ns = cg.esphome_ns.namespace("grid_frequency")
 GridFrequencyComponent = grid_frequency_ns.class_(
@@ -110,6 +115,33 @@ CONFIG_SCHEMA = cv.Schema(
             entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
             icon="mdi:check-decagram-outline",
         ),
+        # Counters since boot, for diagnosis (watchdog, overflows, jump filter)
+        cv.Optional(CONF_ADC_RESTARTS): sensor.sensor_schema(
+            accuracy_decimals=0,
+            state_class=STATE_CLASS_TOTAL_INCREASING,
+            entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+            icon="mdi:restart",
+        ),
+        cv.Optional(CONF_BUFFER_OVERFLOWS): sensor.sensor_schema(
+            accuracy_decimals=0,
+            state_class=STATE_CLASS_TOTAL_INCREASING,
+            entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+            icon="mdi:tray-full",
+        ),
+        cv.Optional(CONF_REJECTED_OUTLIERS): sensor.sensor_schema(
+            accuracy_decimals=0,
+            state_class=STATE_CLASS_TOTAL_INCREASING,
+            entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+            icon="mdi:filter-remove-outline",
+        ),
+        # ADC sample rate measured against the ESP timer (crystal)
+        cv.Optional(CONF_MEASURED_SAMPLE_RATE): sensor.sensor_schema(
+            unit_of_measurement=UNIT_HERTZ,
+            accuracy_decimals=3,
+            state_class=STATE_CLASS_MEASUREMENT,
+            entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+            icon="mdi:metronome",
+        ),
     }
 ).extend(cv.polling_component_schema("3s"))
 
@@ -136,3 +168,11 @@ async def to_code(config):
         cg.add(var.set_signal_level_sensor(await sensor.new_sensor(conf)))
     if conf := config.get(CONF_QUALITY):
         cg.add(var.set_quality_sensor(await sensor.new_sensor(conf)))
+    if conf := config.get(CONF_ADC_RESTARTS):
+        cg.add(var.set_adc_restarts_sensor(await sensor.new_sensor(conf)))
+    if conf := config.get(CONF_BUFFER_OVERFLOWS):
+        cg.add(var.set_buffer_overflows_sensor(await sensor.new_sensor(conf)))
+    if conf := config.get(CONF_REJECTED_OUTLIERS):
+        cg.add(var.set_rejected_outliers_sensor(await sensor.new_sensor(conf)))
+    if conf := config.get(CONF_MEASURED_SAMPLE_RATE):
+        cg.add(var.set_measured_sample_rate_sensor(await sensor.new_sensor(conf)))

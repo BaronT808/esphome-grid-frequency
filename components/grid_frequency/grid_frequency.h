@@ -25,6 +25,10 @@ class GridFrequencyComponent : public PollingComponent {
   void set_frequency_sensor(sensor::Sensor *s) { this->frequency_sensor_ = s; }
   void set_signal_level_sensor(sensor::Sensor *s) { this->signal_level_sensor_ = s; }
   void set_quality_sensor(sensor::Sensor *s) { this->quality_sensor_ = s; }
+  void set_adc_restarts_sensor(sensor::Sensor *s) { this->adc_restarts_sensor_ = s; }
+  void set_buffer_overflows_sensor(sensor::Sensor *s) { this->buffer_overflows_sensor_ = s; }
+  void set_rejected_outliers_sensor(sensor::Sensor *s) { this->rejected_outliers_sensor_ = s; }
+  void set_measured_sample_rate_sensor(sensor::Sensor *s) { this->measured_sample_rate_sensor_ = s; }
 
   void setup() override;
   void loop() override;
@@ -39,6 +43,8 @@ class GridFrequencyComponent : public PollingComponent {
   void restart_adc_();
   void read_samples_();
   void refine_sample_rate_();
+  void publish_diagnostics_();
+  static void publish_counter_(sensor::Sensor *s, uint32_t value);
 
   int gpio_{-1};
   int nominal_{50};
@@ -50,6 +56,10 @@ class GridFrequencyComponent : public PollingComponent {
   sensor::Sensor *frequency_sensor_{nullptr};
   sensor::Sensor *signal_level_sensor_{nullptr};
   sensor::Sensor *quality_sensor_{nullptr};
+  sensor::Sensor *adc_restarts_sensor_{nullptr};
+  sensor::Sensor *buffer_overflows_sensor_{nullptr};
+  sensor::Sensor *rejected_outliers_sensor_{nullptr};
+  sensor::Sensor *measured_sample_rate_sensor_{nullptr};
 
   adc_continuous_handle_t handle_{nullptr};
   adc_unit_t unit_{ADC_UNIT_1};

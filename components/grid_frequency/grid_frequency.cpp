@@ -229,6 +229,7 @@ void GridFrequencyComponent::update() {
     return;
   this->read_samples_();
   this->refine_sample_rate_();
+  this->publish_diagnostics_();
   const EstimatorResult r = this->estimator_.take_result();
 
   const float level = r.level * 100.0f;
@@ -263,6 +264,20 @@ void GridFrequencyComponent::update() {
            r.quality * 100.0f, r.residual, this->measured_rate_);
 }
 
+void GridFrequencyComponent::publish_counter_(sensor::Sensor *s, uint32_t value) {
+  // only on change, so the counters do not flood Home Assistant
+  if (s != nullptr && (!s->has_state() || s->get_raw_state() != static_cast<float>(value)))
+    s->publish_state(value);
+}
+
+void GridFrequencyComponent::publish_diagnostics_() {
+  publish_counter_(this->adc_restarts_sensor_, this->restarts_);
+  publish_counter_(this->buffer_overflows_sensor_, this->overflows_);
+  publish_counter_(this->rejected_outliers_sensor_, this->jump_filter_.rejected());
+  if (this->measured_sample_rate_sensor_ != nullptr && this->measured_rate_ > 0)
+    this->measured_sample_rate_sensor_->publish_state(this->measured_rate_);
+}
+
 void GridFrequencyComponent::on_shutdown() { this->stop_adc_(); }
 
 void GridFrequencyComponent::dump_config() {
@@ -291,6 +306,10 @@ void GridFrequencyComponent::dump_config() {
   LOG_SENSOR("  ", "Frequency", this->frequency_sensor_);
   LOG_SENSOR("  ", "Signal level", this->signal_level_sensor_);
   LOG_SENSOR("  ", "Quality", this->quality_sensor_);
+  LOG_SENSOR("  ", "ADC restarts", this->adc_restarts_sensor_);
+  LOG_SENSOR("  ", "Buffer overflows", this->buffer_overflows_sensor_);
+  LOG_SENSOR("  ", "Rejected outliers", this->rejected_outliers_sensor_);
+  LOG_SENSOR("  ", "Measured sample rate", this->measured_sample_rate_sensor_);
   if (this->is_failed())
     ESP_LOGE(TAG, "  Setup failed, see the log above");
 }

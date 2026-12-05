@@ -139,6 +139,15 @@ Change one device first and check that it starts normally.
 | Signal level | Strength of the 50 Hz signal in % of the ADC range. Move the wire until this is as high as possible. |
 | Signal quality | Share of the signal that really is the grid tone. Above 50 % is good. |
 
+Optional diagnostic sensors (add them like `quality`, e.g. `adc_restarts: { name: "ADC restarts" }`):
+
+| Sensor | Meaning |
+|---|---|
+| `adc_restarts` | How often the watchdog restarted the ADC since boot (no samples for 0.5 s) |
+| `buffer_overflows` | How often samples were lost since boot; the measurement starts over each time |
+| `rejected_outliers` | Values the jump filter (`max_jump`) threw away since boot |
+| `measured_sample_rate` | ADC sample rate measured against the ESP timer, in Hz |
+
 ### 6. Accuracy and calibration
 
 - The measurement follows the crystal of the ESP. Its tolerance is a few ppm; 20 ppm would mean
@@ -316,6 +325,15 @@ Zuerst bei einem Gerät ändern und prüfen, dass es normal startet.
 | Frequenz | Netzfrequenz in Hz. Kommt nach etwa einer Minute Anlaufzeit. |
 | Signalstärke | Stärke des 50-Hz-Signals in % des ADC-Bereichs. Den Draht so verschieben, dass der Wert möglichst hoch ist. |
 | Signalqualität | Anteil des Signals, der wirklich der Netzton ist. Über 50 % ist gut. |
+
+Optionale Diagnose-Sensoren (so wie `quality` eintragen, z. B. `adc_restarts: { name: "ADC-Neustarts" }`):
+
+| Sensor | Bedeutung |
+|---|---|
+| `adc_restarts` | Wie oft der Wächter den ADC seit dem Start neu gestartet hat (0,5 s ohne Messwerte) |
+| `buffer_overflows` | Wie oft seit dem Start Messwerte verloren gingen; die Messung beginnt dann neu |
+| `rejected_outliers` | Werte, die der Sprungfilter (`max_jump`) seit dem Start verworfen hat |
+| `measured_sample_rate` | ADC-Abtastrate, gemessen gegen den ESP-Timer, in Hz |
 
 ### 6. Genauigkeit und Kalibrierung
 
