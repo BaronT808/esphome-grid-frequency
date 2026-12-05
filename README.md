@@ -150,7 +150,7 @@ Optional diagnostic sensors (add them like `quality`, e.g. `adc_restarts: { name
 | `measured_sample_rate` | ADC sample rate measured against the ESP timer, in Hz |
 | `calibration` | Calibration in use, in ppm (fixed or learned with `calibration_ppm: auto`) |
 
-**Ripple control (experimental).** Many grid operators switch night tariffs, heat pumps or street lights with short tone bursts on the mains (Tonfrequenz-Rundsteuerung, e.g. 216 ⅔ Hz). The wire hears them together with the hum. The optional sensor `ripple_control` shows the level of this tone in % of the 50 Hz hum, so it does not depend on where the wire lies. Each update publishes the highest value since the last one, so a short burst is not missed. Ask your grid operator for the frequency (often printed on the ripple control receiver in the meter cabinet) and set it with `ripple_frequency`.
+**Ripple control (experimental).** Many grid operators switch night tariffs, heat pumps or street lights with short tone bursts on the mains (Tonfrequenz-Rundsteuerung, e.g. 216 ⅔ Hz). The wire hears them together with the hum. The optional sensor `ripple_control` shows the level of this tone in % of the 50 Hz hum, so it does not depend on where the wire lies. Each update publishes the highest value since the last one, so a short burst is not missed. Ask your grid operator for the frequency (often printed on the ripple control receiver in the meter cabinet) and set it with `ripple_frequency`. Lists of the frequencies used in Germany: [rundsteuerung.de](https://rundsteuerung.de/frequenzen/deutschland.html) and [Wikipedia](https://de.wikipedia.org/wiki/Liste_der_Rundsteueranlagen_in_Deutschland).
 
 ```yaml
     ripple_frequency: 216.6667
@@ -159,6 +159,8 @@ Optional diagnostic sensors (add them like `quality`, e.g. `adc_restarts: { name
 ```
 
 Without a tone the value stays close to 0 %. During a telegram it rises for a few seconds to minutes. How high depends on the grid and on the distance to the transformer. This is a first test version: the readings tell whether and when telegrams arrive, not what they say.
+
+Frequencies a few Hz away from a strong harmonic of the hum (e.g. 168 Hz, close to 150 Hz) show a slightly higher floor without a tone (about 0.2 % in the tests). Multiples of 50/3 Hz such as 216 ⅔, 316 ⅔ or 383 ⅓ Hz work best.
 
 ### 6. Accuracy and calibration
 
@@ -403,7 +405,7 @@ Optionale Diagnose-Sensoren (so wie `quality` eintragen, z. B. `adc_restarts: { 
 | `measured_sample_rate` | ADC-Abtastrate, gemessen gegen den ESP-Timer, in Hz |
 | `calibration` | Verwendete Kalibrierung in ppm (fest eingetragen oder mit `calibration_ppm: auto` gelernt) |
 
-**Rundsteuersignal (experimentell).** Viele Netzbetreiber schalten Nachttarif, Wärmepumpen oder Straßenlaternen mit kurzen Tonimpulsen auf dem Netz (Tonfrequenz-Rundsteuerung, z. B. 216 ⅔ Hz). Der Draht hört sie zusammen mit dem Brummen. Der optionale Sensor `ripple_control` zeigt den Pegel dieses Tons in % des 50-Hz-Brummens, dadurch hängt er nicht davon ab, wo der Draht liegt. Jedes Update meldet den höchsten Wert seit dem letzten, so geht kein kurzer Impuls verloren. Die Frequenz kennt dein Netzbetreiber (oft steht sie auch auf dem Rundsteuerempfänger im Zählerschrank), eingetragen wird sie mit `ripple_frequency`.
+**Rundsteuersignal (experimentell).** Viele Netzbetreiber schalten Nachttarif, Wärmepumpen oder Straßenlaternen mit kurzen Tonimpulsen auf dem Netz (Tonfrequenz-Rundsteuerung, z. B. 216 ⅔ Hz). Der Draht hört sie zusammen mit dem Brummen. Der optionale Sensor `ripple_control` zeigt den Pegel dieses Tons in % des 50-Hz-Brummens, dadurch hängt er nicht davon ab, wo der Draht liegt. Jedes Update meldet den höchsten Wert seit dem letzten, so geht kein kurzer Impuls verloren. Die Frequenz kennt dein Netzbetreiber (oft steht sie auch auf dem Rundsteuerempfänger im Zählerschrank), eingetragen wird sie mit `ripple_frequency`. Listen der in Deutschland genutzten Frequenzen: [rundsteuerung.de](https://rundsteuerung.de/frequenzen/deutschland.html) und [Wikipedia](https://de.wikipedia.org/wiki/Liste_der_Rundsteueranlagen_in_Deutschland).
 
 ```yaml
     ripple_frequency: 216.6667
@@ -412,6 +414,8 @@ Optionale Diagnose-Sensoren (so wie `quality` eintragen, z. B. `adc_restarts: { 
 ```
 
 Ohne Ton bleibt der Wert nahe 0 %. Während eines Telegramms steigt er für einige Sekunden bis Minuten. Wie hoch, hängt vom Netz und vom Abstand zum Trafo ab. Das ist eine erste Testversion: Man sieht, ob und wann Telegramme kommen, aber noch nicht, was sie bedeuten.
+
+Frequenzen, die nur wenige Hz neben einer starken Oberschwingung liegen (z. B. 168 Hz nahe 150 Hz), haben ohne Ton einen etwas höheren Grundpegel (in den Tests etwa 0,2 %). Am besten passen Vielfache von 50/3 Hz wie 216 ⅔, 316 ⅔ oder 383 ⅓ Hz.
 
 ### 6. Genauigkeit und Kalibrierung
 

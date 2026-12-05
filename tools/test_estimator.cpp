@@ -213,6 +213,15 @@ int main() {
     rcheck("ripple: no tone, grid at 50.1 Hz", on < 0.1 && off < 0.1);
     ripple_run(5000, 49.9, 2.0, 1.0, 2.0, 50.0 * 13 / 3, on, off);
     rcheck("ripple: tone, grid at 49.9 Hz", std::fabs(on - 2.0) < 0.1 && off < 0.1);
+    // frequencies that do not fit the window (not a multiple of 50/3 Hz)
+    for (double f : {425.0, 1050.0}) {
+      ripple_run(5000, 49.9, 2.0, 1.0, 2.0, f, on, off);
+      char name[48]; snprintf(name, sizeof name, "ripple: %.0f Hz tone, grid at 49.9 Hz", f);
+      rcheck(name, on > 1.8 && on < 2.2 && off < 0.1);
+    }
+    // close to a strong harmonic (150 Hz at 30 %): higher floor, documented in the README
+    ripple_run(5000, 49.9, 2.0, 1.0, 2.0, 168.0, on, off);
+    rcheck("ripple: 168 Hz tone, near 150 Hz harmonic", on > 1.8 && on < 2.4 && off < 0.3);
     RippleDetector d; d.configure(5000, 50, 216.6667);
     for (int i = 0; i < 900; i++) d.add(2000 + 600 * std::sin(2 * M_PI * 50 * i / 5000.0));
     bool ok = d.take_peak() >= 0 && d.take_peak() < 0;  // peak is reset after reading
