@@ -222,10 +222,32 @@ int main() {
     // close to a strong harmonic (150 Hz at 30 %): higher floor, documented in the README
     ripple_run(5000, 49.9, 2.0, 1.0, 2.0, 168.0, on, off);
     rcheck("ripple: 168 Hz tone, near 150 Hz harmonic", on > 1.8 && on < 2.4 && off < 0.3);
+    {
+      // broadband noise like on a real wire (about 0.5 % per window without
+      // a tone): 3 s averages with and without a 1.5 % tone
+      RippleDetector n; n.configure(5000, 50.0, 50.0 * 13 / 3);
+      std::mt19937 rng(9); std::normal_distribution<double> nd(0.0, 60.0);
+      float worst_off = 0, min_on = 100;
+      for (int blk = 0; blk < 20; blk++) {
+        const bool on = blk >= 10;
+        for (long k = 0; k < 15000; k++) {
+          const double t = (blk * 15000 + k) / 5000.0;
+          double x = 2000 + 600 * std::sin(2 * M_PI * 49.95 * t) + 180 * std::sin(2 * M_PI * 3 * 49.95 * t) + nd(rng);
+          if (on) x += 9.0 * std::sin(2 * M_PI * 50.0 * 13 / 3 * t);
+          n.add(x);
+        }
+        const float l = n.take_level();
+        if (blk == 0) continue;  // offset filter settling
+        if (on) min_on = std::min(min_on, l); else worst_off = std::max(worst_off, l);
+      }
+      on = min_on; off = worst_off;
+      rcheck("ripple: 1.5 % tone in wire noise, 3 s", on > 1.0 && on < 2.0 && off < 0.8);
+      printf("%-38s %d, %.2f / %.2f Hz\n", "ripple: noise references", n.refs(), n.ref_frequency(0), n.ref_frequency(1));
+    }
     RippleDetector d; d.configure(5000, 50, 216.6667);
     for (int i = 0; i < 900; i++) d.add(2000 + 600 * std::sin(2 * M_PI * 50 * i / 5000.0));
-    bool ok = d.take_peak() >= 0 && d.take_peak() < 0;  // peak is reset after reading
-    printf("%-38s %s\n", "ripple: peak resets after reading", ok ? "OK" : "FAIL");
+    bool ok = d.take_level() >= 0 && d.take_level() < 0;  // average starts over after reading
+    printf("%-38s %s\n", "ripple: level resets after reading", ok ? "OK" : "FAIL");
     if (!ok) fails++;
   }
 

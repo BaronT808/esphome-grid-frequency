@@ -269,8 +269,8 @@ void GridFrequencyComponent::update() {
   if (this->quality_sensor_ != nullptr)
     this->quality_sensor_->publish_state(r.points > 0 ? r.quality * 100.0f : NAN);
   if (this->ripple_control_sensor_ != nullptr) {
-    // highest ripple level since the last update
-    const float ripple = this->ripple_.take_peak();
+    // ripple level averaged since the last update, noise taken off
+    const float ripple = this->ripple_.take_level();
     if (ripple >= 0)
       this->ripple_control_sensor_->publish_state(ripple);
   }
@@ -390,6 +390,8 @@ void GridFrequencyComponent::dump_config() {
   if (this->ripple_control_sensor_ != nullptr)
     ESP_LOGCONFIG(TAG, "  Ripple control: %.3f Hz, window %u samples (experimental)", this->ripple_frequency_,
                   (unsigned) this->ripple_.window());
+  for (int i = 0; this->ripple_control_sensor_ != nullptr && i < this->ripple_.refs(); i++)
+    ESP_LOGCONFIG(TAG, "    noise reference: %.3f Hz", this->ripple_.ref_frequency(i));
   LOG_SENSOR("  ", "Ripple control", this->ripple_control_sensor_);
   if (this->is_failed())
     ESP_LOGE(TAG, "  Setup failed, see the log above");
