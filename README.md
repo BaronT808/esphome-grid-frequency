@@ -152,9 +152,32 @@ Optional diagnostic sensors (add them like `quality`, e.g. `adc_restarts: { name
 
 - The measurement follows the crystal of the ESP. Its tolerance is a few ppm; 20 ppm would mean
   1 mHz offset. This is a **fixed offset**, the changes of the grid frequency are measured correctly anyway.
-- To remove it, compare the average over a day with a reference (e.g. the Grid Frequency Monitor
-  integration) and enter the difference as `calibration_ppm`: offset in mHz ÷ 0.05 = ppm, sign reversed.
-  Example: your meter shows 0.8 mHz too high on average → `calibration_ppm: -16`.
+- The offset comes from the crystal on **your** board, not from the chip type. Every board needs its own
+  value; two boards of the same model can easily differ by 10 ppm or more.
+
+#### Step by step: finding `calibration_ppm`
+
+You need a reference in Home Assistant, e.g. the frequency sensor of the
+[Grid Frequency Monitor](https://github.com/BaronT808/ha-grid-frequency-monitor) integration.
+
+1. **Let it run.** Leave the ESP running for at least 6 hours, ideally overnight, without restarts or
+   firmware updates. Skip the first hour after a restart, the measured sample rate is still settling then.
+2. **Average both.** In Home Assistant create two helpers of the type *Statistics*
+   (Settings → Devices & services → Helpers → Create helper → Statistics):
+   one for the ESP frequency, one for the reference. Characteristic *Mean*, max age `8:00:00`,
+   sampling size `20000` (enough for 8 hours at 3 s). Wait until they cover the whole window.
+3. **Calculate.** Read both means and take the difference in mHz:
+   `Δ = ESP mean − reference mean` (in Hz × 1000).
+   Then `calibration_ppm = −Δ ÷ 0.05` (for 60 Hz grids: `−Δ ÷ 0.06`).
+   If `calibration_ppm` is already set, **add** the result to the current value.
+4. **Enter and check.** Put the value into your YAML, install, and compare again for one night. The mean
+   difference should now be within about ±0.2 mHz.
+
+Example: over one night the ESP32 showed on average 1.16 mHz less than the reference.
+`−(−1.16) ÷ 0.05 = +23.2` → `calibration_ppm: 23`. A second board measured −1.57 mHz → `calibration_ppm: 31`.
+
+Tips: the value drifts a few ppm with temperature and ageing, so check it about once a year. Single
+values of the reference can lag a few seconds; that averages out over hours.
 - Simulated results: clean signal < 0.01 mHz error, with strong harmonics < 0.3 mHz, very weak signal
   with a 10 s window < 2 mHz. Real values depend on the antenna and the electrical noise around it.
 
@@ -339,9 +362,34 @@ Optionale Diagnose-Sensoren (so wie `quality` eintragen, z. B. `adc_restarts: { 
 
 - Die Messung richtet sich nach dem Quarz des ESP. Dessen Toleranz liegt bei einigen ppm; 20 ppm wären
   1 mHz Versatz. Das ist ein **fester Versatz**, die Änderungen der Netzfrequenz werden trotzdem richtig gemessen.
-- Zum Herausrechnen den Tagesmittelwert mit einer Referenz vergleichen (z. B. der Integration Grid
-  Frequency Monitor) und die Differenz als `calibration_ppm` eintragen: Versatz in mHz ÷ 0,05 = ppm,
-  mit umgekehrtem Vorzeichen. Beispiel: Dein Messgerät zeigt im Mittel 0,8 mHz zu viel → `calibration_ppm: -16`.
+- Der Versatz kommt vom Quarz auf **deinem** Board, nicht vom Chiptyp. Jedes Board braucht seinen eigenen
+  Wert; zwei Boards desselben Modells können leicht 10 ppm oder mehr auseinanderliegen.
+
+#### Schritt für Schritt: `calibration_ppm` bestimmen
+
+Du brauchst eine Referenz in Home Assistant, z. B. den Frequenz-Sensor der Integration
+[Grid Frequency Monitor](https://github.com/BaronT808/ha-grid-frequency-monitor).
+
+1. **Laufen lassen.** Den ESP mindestens 6 Stunden, am besten über Nacht, ohne Neustart und ohne
+   Firmware-Update laufen lassen. Die erste Stunde nach einem Neustart nicht mitzählen, dann pendelt
+   sich die gemessene Abtastrate noch ein.
+2. **Beide mitteln.** In Home Assistant zwei Helfer vom Typ *Statistik* anlegen
+   (Einstellungen → Geräte & Dienste → Helfer → Helfer erstellen → Statistik):
+   einen für die ESP-Frequenz, einen für die Referenz. Merkmal *Mittelwert*, maximales Alter `8:00:00`,
+   Stichprobengröße `20000` (reicht für 8 Stunden bei 3 s). Warten, bis beide das ganze Fenster abdecken.
+3. **Rechnen.** Beide Mittelwerte ablesen und die Differenz in mHz bilden:
+   `Δ = Mittel ESP − Mittel Referenz` (in Hz × 1000).
+   Dann `calibration_ppm = −Δ ÷ 0,05` (bei 60-Hz-Netzen: `−Δ ÷ 0,06`).
+   Ist schon ein `calibration_ppm` gesetzt, das Ergebnis zum bisherigen Wert **addieren**.
+4. **Eintragen und prüfen.** Den Wert in die YAML schreiben, installieren und noch eine Nacht vergleichen.
+   Die mittlere Differenz sollte jetzt innerhalb von etwa ±0,2 mHz liegen.
+
+Beispiel: Über eine Nacht zeigte der ESP32 im Mittel 1,16 mHz weniger als die Referenz.
+`−(−1,16) ÷ 0,05 = +23,2` → `calibration_ppm: 23`. Ein zweites Board lag bei −1,57 mHz → `calibration_ppm: 31`.
+
+Tipps: Der Wert ändert sich mit Temperatur und Alterung um einige ppm, also etwa einmal im Jahr
+nachprüfen. Einzelwerte der Referenz können ein paar Sekunden hinterherhängen; das mittelt sich über
+Stunden heraus.
 - Ergebnisse mit simulierten Signalen: sauberes Signal < 0,01 mHz Fehler, mit starken Oberwellen
   < 0,3 mHz, sehr schwaches Signal mit 10-s-Fenster < 2 mHz. Die echten Werte hängen von der Antenne
   und den elektrischen Störungen in der Umgebung ab.
