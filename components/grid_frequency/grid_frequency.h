@@ -3,7 +3,13 @@
 #pragma once
 
 #include "esphome/core/component.h"
+#include "esphome/core/defines.h"
+#include "esphome/core/preferences.h"
 #include "esphome/components/sensor/sensor.h"
+#ifdef USE_GRID_FREQUENCY_AUTO_CALIBRATION
+#include "esphome/components/time/real_time_clock.h"
+#endif
+#include "clock_calibrator.h"
 #include "jump_filter.h"
 #include "phase_estimator.h"
 
@@ -29,6 +35,10 @@ class GridFrequencyComponent : public PollingComponent {
   void set_buffer_overflows_sensor(sensor::Sensor *s) { this->buffer_overflows_sensor_ = s; }
   void set_rejected_outliers_sensor(sensor::Sensor *s) { this->rejected_outliers_sensor_ = s; }
   void set_measured_sample_rate_sensor(sensor::Sensor *s) { this->measured_sample_rate_sensor_ = s; }
+  void set_calibration_sensor(sensor::Sensor *s) { this->calibration_sensor_ = s; }
+#ifdef USE_GRID_FREQUENCY_AUTO_CALIBRATION
+  void set_auto_calibration(time::RealTimeClock *clock) { this->clock_ = clock; }
+#endif
 
   void setup() override;
   void loop() override;
@@ -44,6 +54,7 @@ class GridFrequencyComponent : public PollingComponent {
   void read_samples_();
   void refine_sample_rate_();
   void publish_diagnostics_();
+  void on_time_sync_();
   static void publish_counter_(sensor::Sensor *s, uint32_t value);
 
   int gpio_{-1};
@@ -60,6 +71,16 @@ class GridFrequencyComponent : public PollingComponent {
   sensor::Sensor *buffer_overflows_sensor_{nullptr};
   sensor::Sensor *rejected_outliers_sensor_{nullptr};
   sensor::Sensor *measured_sample_rate_sensor_{nullptr};
+  sensor::Sensor *calibration_sensor_{nullptr};
+
+  // calibration_ppm: auto
+#ifdef USE_GRID_FREQUENCY_AUTO_CALIBRATION
+  time::RealTimeClock *clock_{nullptr};
+#endif
+  ClockCalibrator clock_calibrator_;
+  ESPPreferenceObject calibration_pref_;
+  float saved_ppm_{NAN};
+  int64_t saved_us_{0};
 
   adc_continuous_handle_t handle_{nullptr};
   adc_unit_t unit_{ADC_UNIT_1};

@@ -102,7 +102,7 @@ Complete examples for every chip and one with a Bluetooth proxy are in the folde
 |---|---|---|
 | `pin` | – | ADC1 pin with the antenna |
 | `update_interval` | `3s` | Measuring window. Longer = steadier value and fewer database entries. With a weak signal use `5s` or `10s`. |
-| `calibration_ppm` | `0` | Correction for the crystal of your board (section 6) |
+| `calibration_ppm` | `0` | Correction for the crystal of your board in ppm, or `auto` to learn it from network time (section 6) |
 | `nominal_frequency` | `50` | `60` for 60 Hz grids |
 | `min_signal_level` | `1` | Below this signal level (%) no frequency is published |
 | `min_quality` | `30` | Below this signal quality (%) no frequency is published ("unknown" instead of a wrong value) |
@@ -147,6 +147,7 @@ Optional diagnostic sensors (add them like `quality`, e.g. `adc_restarts: { name
 | `buffer_overflows` | How often samples were lost since boot; the measurement starts over each time |
 | `rejected_outliers` | Values the jump filter (`max_jump`) threw away since boot |
 | `measured_sample_rate` | ADC sample rate measured against the ESP timer, in Hz |
+| `calibration` | Calibration in use, in ppm (fixed or learned with `calibration_ppm: auto`) |
 
 ### 6. Accuracy and calibration
 
@@ -155,7 +156,38 @@ Optional diagnostic sensors (add them like `quality`, e.g. `adc_restarts: { name
 - The offset comes from the crystal on **your** board, not from the chip type. Every board needs its own
   value; two boards of the same model can easily differ by 10 ppm or more.
 
-#### Step by step: finding `calibration_ppm`
+#### Automatic: `calibration_ppm: auto`
+
+The ESP can learn the error of its crystal by itself. The ADC and the ESP timer run from the same crystal.
+The ESP compares its timer with network time (SNTP) at every time sync. Over many hours the difference shows
+how fast or slow the crystal runs. A single sync is off by a few milliseconds, but over 24 hours that is only
+a few hundredths of a ppm.
+
+```yaml
+time:
+  - platform: sntp          # required; the Home Assistant time source is too coarse
+
+sensor:
+  - platform: grid_frequency
+    pin: GPIO34
+    calibration_ppm: auto
+    calibration:            # optional: shows the value in use
+      name: "Grid frequency calibration"
+```
+
+- **Learning time:** about 6 to 24 hours, depending on the network. Until then the ESP uses `0`, or the value
+  it learned before the last restart. In the log it says `still learning` until the value is ready.
+- The learned value is **stored** and survives restarts and updates. It is stored again at most every 6 hours
+  if it changed by 0.2 ppm or more, to spare the flash.
+- It **keeps learning**: older syncs count less and less (time constant 48 hours), so it follows slow changes
+  with temperature and ageing.
+- If someone sets the clock (a jump of more than 10 s), learning starts over.
+- It does not use a grid reference. The measurement stays independent, which is the point when you compare
+  it with other sources.
+
+#### Step by step: finding `calibration_ppm` yourself
+
+If you do not want to use `auto` (e.g. no internet access) or want to check it, you can measure it yourself.
 
 You need a reference in Home Assistant, e.g. the frequency sensor of the
 [Grid Frequency Monitor](https://github.com/BaronT808/ha-grid-frequency-monitor) integration.
@@ -311,7 +343,7 @@ Vollständige Beispiele für jeden Chip und eines mit Bluetooth-Proxy liegen im 
 |---|---|---|
 | `pin` | – | ADC1-Pin mit der Antenne |
 | `update_interval` | `3s` | Messfenster. Länger = ruhigerer Wert und weniger Datenbankeinträge. Bei schwachem Signal `5s` oder `10s` nehmen. |
-| `calibration_ppm` | `0` | Korrektur für den Quarz deines Boards (Abschnitt 6) |
+| `calibration_ppm` | `0` | Korrektur für den Quarz deines Boards in ppm, oder `auto`, um sie aus der Internetzeit zu lernen (Abschnitt 6) |
 | `nominal_frequency` | `50` | `60` für 60-Hz-Netze |
 | `min_signal_level` | `1` | Unterhalb dieser Signalstärke (%) wird keine Frequenz gemeldet |
 | `min_quality` | `30` | Unterhalb dieser Signalqualität (%) wird keine Frequenz gemeldet („unbekannt“ statt eines falschen Werts) |
@@ -357,6 +389,7 @@ Optionale Diagnose-Sensoren (so wie `quality` eintragen, z. B. `adc_restarts: { 
 | `buffer_overflows` | Wie oft seit dem Start Messwerte verloren gingen; die Messung beginnt dann neu |
 | `rejected_outliers` | Werte, die der Sprungfilter (`max_jump`) seit dem Start verworfen hat |
 | `measured_sample_rate` | ADC-Abtastrate, gemessen gegen den ESP-Timer, in Hz |
+| `calibration` | Verwendete Kalibrierung in ppm (fest eingetragen oder mit `calibration_ppm: auto` gelernt) |
 
 ### 6. Genauigkeit und Kalibrierung
 
@@ -365,7 +398,39 @@ Optionale Diagnose-Sensoren (so wie `quality` eintragen, z. B. `adc_restarts: { 
 - Der Versatz kommt vom Quarz auf **deinem** Board, nicht vom Chiptyp. Jedes Board braucht seinen eigenen
   Wert; zwei Boards desselben Modells können leicht 10 ppm oder mehr auseinanderliegen.
 
-#### Schritt für Schritt: `calibration_ppm` bestimmen
+#### Automatisch: `calibration_ppm: auto`
+
+Der ESP kann den Fehler seines Quarzes selbst lernen. ADC und ESP-Timer laufen am selben Quarz. Der ESP vergleicht
+bei jedem Zeitabgleich seinen Timer mit der Internetzeit (SNTP). Über viele Stunden zeigt die Differenz, wie
+schnell oder langsam der Quarz läuft. Ein einzelner Abgleich ist um einige Millisekunden ungenau, über 24 Stunden
+sind das aber nur ein paar Hundertstel ppm.
+
+```yaml
+time:
+  - platform: sntp          # nötig; die Zeitquelle von Home Assistant ist zu grob
+
+sensor:
+  - platform: grid_frequency
+    pin: GPIO34
+    calibration_ppm: auto
+    calibration:            # optional: zeigt den verwendeten Wert
+      name: "Kalibrierung"
+```
+
+- **Lernzeit:** etwa 6 bis 24 Stunden, je nach Netzwerk. Bis dahin nutzt der ESP `0` oder den Wert, den er vor
+  dem letzten Neustart gelernt hat. Im Log steht `still learning`, solange der Wert noch nicht fertig ist.
+- Der gelernte Wert wird **gespeichert** und übersteht Neustarts und Updates. Er wird höchstens alle 6 Stunden
+  neu gespeichert, und nur wenn er sich um 0,2 ppm oder mehr geändert hat, um den Flash zu schonen.
+- Er **lernt weiter**: Ältere Abgleiche zählen immer weniger (Zeitkonstante 48 Stunden), so folgt er langsamen
+  Änderungen durch Temperatur und Alterung.
+- Stellt jemand die Uhr (Sprung von mehr als 10 s), beginnt das Lernen von vorn.
+- Es wird keine Netzreferenz verwendet. Die Messung bleibt unabhängig, und genau darauf kommt es beim Vergleich
+  mit anderen Quellen an.
+
+#### Schritt für Schritt: `calibration_ppm` selbst bestimmen
+
+Wenn du `auto` nicht nutzen willst (z. B. ohne Internetzugang) oder den Wert prüfen möchtest, kannst du ihn
+selbst ausmessen.
 
 Du brauchst eine Referenz in Home Assistant, z. B. den Frequenz-Sensor der Integration
 [Grid Frequency Monitor](https://github.com/BaronT808/ha-grid-frequency-monitor).

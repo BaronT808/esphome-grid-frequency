@@ -5,6 +5,7 @@ Copyright (C) 2026 BaronT808 – GPL-3.0
 
 import esphome.codegen as cg
 from esphome.components import sensor
+from esphome.components import time as time_
 from esphome.components.esp32 import (
     VARIANT_ESP32,
     VARIANT_ESP32C3,
@@ -13,6 +14,7 @@ from esphome.components.esp32 import (
     get_esp32_variant,
 )
 import esphome.config_validation as cv
+import esphome.final_validate as fv
 
 try:  # ESPHome 2025.10+ leaves unused ESP-IDF components out of the build
     from esphome.components.esp32 import include_builtin_idf_component
@@ -22,6 +24,8 @@ from esphome.const import (
     CONF_FREQUENCY,
     CONF_ID,
     CONF_PIN,
+    CONF_PLATFORM,
+    CONF_TIME_ID,
     DEVICE_CLASS_FREQUENCY,
     ENTITY_CATEGORY_DIAGNOSTIC,
     STATE_CLASS_MEASUREMENT,
@@ -45,6 +49,9 @@ CONF_ADC_RESTARTS = "adc_restarts"
 CONF_BUFFER_OVERFLOWS = "buffer_overflows"
 CONF_REJECTED_OUTLIERS = "rejected_outliers"
 CONF_MEASURED_SAMPLE_RATE = "measured_sample_rate"
+CONF_CALIBRATION = "calibration"
+CALIBRATION_AUTO = "auto"
+UNIT_PPM = "ppm"
 
 grid_frequency_ns = cg.esphome_ns.namespace("grid_frequency")
 GridFrequencyComponent = grid_frequency_ns.class_(
@@ -80,9 +87,12 @@ CONFIG_SCHEMA = cv.Schema(
         cv.GenerateID(): cv.declare_id(GridFrequencyComponent),
         cv.Required(CONF_PIN): _validate_pin,
         cv.Optional(CONF_NOMINAL_FREQUENCY, default=50): cv.one_of(50, 60, int=True),
-        cv.Optional(CONF_CALIBRATION_PPM, default=0.0): cv.float_range(
-            min=-200.0, max=200.0
+        # a fixed value, or "auto": learn it from network time (SNTP)
+        cv.Optional(CONF_CALIBRATION_PPM, default=0.0): cv.Any(
+            cv.one_of(CALIBRATION_AUTO, lower=True),
+            cv.float_range(min=-200.0, max=200.0),
         ),
+        cv.OnlyWith(CONF_TIME_ID, "time"): cv.use_id(time_.RealTimeClock),
         cv.Optional(CONF_SAMPLE_RATE, default=20000): cv.int_range(
             min=20000, max=40000
         ),
@@ -134,6 +144,14 @@ CONFIG_SCHEMA = cv.Schema(
             entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
             icon="mdi:filter-remove-outline",
         ),
+        # calibration in use (fixed or learned)
+        cv.Optional(CONF_CALIBRATION): sensor.sensor_schema(
+            unit_of_measurement=UNIT_PPM,
+            accuracy_decimals=2,
+            state_class=STATE_CLASS_MEASUREMENT,
+            entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+            icon="mdi:tune-vertical",
+        ),
         # ADC sample rate measured against the ESP timer (crystal)
         cv.Optional(CONF_MEASURED_SAMPLE_RATE): sensor.sensor_schema(
             unit_of_measurement=UNIT_HERTZ,
@@ -144,6 +162,26 @@ CONFIG_SCHEMA = cv.Schema(
         ),
     }
 ).extend(cv.polling_component_schema("3s"))
+
+
+def _final_validate(config):
+    if config[CONF_CALIBRATION_PPM] != CALIBRATION_AUTO:
+        return config
+    if CONF_TIME_ID not in config:
+        raise cv.Invalid(
+            "calibration_ppm: auto learns the crystal error from network time. "
+            "Add a time source:\n  time:\n    - platform: sntp"
+        )
+    for clock in fv.full_config.get().get("time", []):
+        if clock.get(CONF_ID) == config[CONF_TIME_ID] and clock.get(CONF_PLATFORM) != "sntp":
+            raise cv.Invalid(
+                f"calibration_ppm: auto needs 'time: - platform: sntp'. "
+                f"'{clock.get(CONF_PLATFORM)}' only corrects whole seconds, which is too coarse."
+            )
+    return config
+
+
+FINAL_VALIDATE_SCHEMA = _final_validate
 
 
 async def to_code(config):
@@ -157,7 +195,12 @@ async def to_code(config):
     await cg.register_component(var, config)
     cg.add(var.set_gpio(config[CONF_PIN]))
     cg.add(var.set_nominal_frequency(config[CONF_NOMINAL_FREQUENCY]))
-    cg.add(var.set_calibration_ppm(config[CONF_CALIBRATION_PPM]))
+    if config[CONF_CALIBRATION_PPM] == CALIBRATION_AUTO:
+        cg.add_define("USE_GRID_FREQUENCY_AUTO_CALIBRATION")
+        clock = await cg.get_variable(config[CONF_TIME_ID])
+        cg.add(var.set_auto_calibration(clock))
+    else:
+        cg.add(var.set_calibration_ppm(config[CONF_CALIBRATION_PPM]))
     cg.add(var.set_sample_rate(config[CONF_SAMPLE_RATE]))
     cg.add(var.set_min_signal_level(config[CONF_MIN_SIGNAL_LEVEL]))
     cg.add(var.set_min_quality(config[CONF_MIN_QUALITY]))
@@ -176,3 +219,5 @@ async def to_code(config):
         cg.add(var.set_rejected_outliers_sensor(await sensor.new_sensor(conf)))
     if conf := config.get(CONF_MEASURED_SAMPLE_RATE):
         cg.add(var.set_measured_sample_rate_sensor(await sensor.new_sensor(conf)))
+    if conf := config.get(CONF_CALIBRATION):
+        cg.add(var.set_calibration_sensor(await sensor.new_sensor(conf)))

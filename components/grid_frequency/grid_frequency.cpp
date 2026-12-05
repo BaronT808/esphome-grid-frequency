@@ -9,12 +9,14 @@
 #include "grid_frequency.h"
 
 #include "esphome/core/hal.h"
+#include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
 
 #include <cmath>
 #include <esp_idf_version.h>
 #include <esp_attr.h>
 #include <esp_timer.h>
+#include <sys/time.h>
 
 namespace esphome {
 namespace grid_frequency {
@@ -31,6 +33,12 @@ static constexpr int64_t RESTART_WARMUP_US = 1LL * 1000 * 1000;
 static constexpr double MIN_RATE_SPAN_S = 60.0;
 // Watchdog: restart the ADC when no samples arrived for this long.
 static constexpr int64_t STALL_US = 500LL * 1000;
+// calibration_ppm: auto. Store a learned value at most this often (flash wear)
+// and only when it changed by at least this much.
+static constexpr int64_t CAL_SAVE_INTERVAL_US = 6LL * 3600 * 1000 * 1000;
+static constexpr float CAL_SAVE_MIN_CHANGE_PPM = 0.2f;
+// Time before this is not a synced clock (1 Jan 2020).
+static constexpr time_t VALID_EPOCH = 1577836800;
 // Retry interval when the ADC could not be started again.
 static constexpr int64_t RETRY_US = 5LL * 1000 * 1000;
 
@@ -45,6 +53,21 @@ static bool IRAM_ATTR on_pool_overflow(adc_continuous_handle_t handle, const adc
 }
 
 void GridFrequencyComponent::setup() {
+#ifdef USE_GRID_FREQUENCY_AUTO_CALIBRATION
+  if (this->clock_ != nullptr) {
+    // start with the value learned before the last restart
+    this->calibration_pref_ =
+        global_preferences->make_preference<float>(fnv1_hash("grid_frequency_calibration") ^ this->gpio_);
+    float stored;
+    if (this->calibration_pref_.load(&stored) && std::isfinite(stored) &&
+        std::fabs(stored) <= ClockCalibrator::MAX_PPM) {
+      this->calibration_ppm_ = stored;
+      this->saved_ppm_ = stored;
+      ESP_LOGI(TAG, "Calibration: %.2f ppm (learned earlier)", stored);
+    }
+    this->clock_->add_on_time_sync_callback([this]() { this->on_time_sync_(); });
+  }
+#endif
   if (adc_continuous_io_to_channel(this->gpio_, &this->unit_, &this->channel_) != ESP_OK ||
       this->unit_ != ADC_UNIT_1) {
     ESP_LOGE(TAG, "GPIO%d is not an ADC1 pin", this->gpio_);
@@ -264,6 +287,32 @@ void GridFrequencyComponent::update() {
            r.quality * 100.0f, r.residual, this->measured_rate_);
 }
 
+void GridFrequencyComponent::on_time_sync_() {
+  struct timeval tv;
+  gettimeofday(&tv, nullptr);
+  const int64_t timer_us = esp_timer_get_time();
+  if (tv.tv_sec < VALID_EPOCH)
+    return;
+  const int64_t system_us = static_cast<int64_t>(tv.tv_sec) * 1000000 + tv.tv_usec;
+  if (!this->clock_calibrator_.add_sync(timer_us, system_us))
+    ESP_LOGW(TAG, "The clock jumped, learning the calibration starts over");
+  const ClockCalibrator &c = this->clock_calibrator_;
+  ESP_LOGD(TAG, "Time sync %u: crystal %+.2f ppm (± %.2f) over %.1f h%s", (unsigned) c.syncs(), c.ppm(),
+           c.ppm_error(), c.span() / 3600.0, c.valid() ? "" : ", still learning");
+  if (!c.valid())
+    return;
+  this->calibration_ppm_ = static_cast<float>(c.ppm());
+  const bool never_saved = !std::isfinite(this->saved_ppm_);
+  if (never_saved || (std::fabs(this->calibration_ppm_ - this->saved_ppm_) >= CAL_SAVE_MIN_CHANGE_PPM &&
+                      timer_us - this->saved_us_ >= CAL_SAVE_INTERVAL_US)) {
+    if (this->calibration_pref_.save(&this->calibration_ppm_)) {
+      this->saved_ppm_ = this->calibration_ppm_;
+      this->saved_us_ = timer_us;
+      ESP_LOGI(TAG, "Calibration %.2f ppm stored", this->calibration_ppm_);
+    }
+  }
+}
+
 void GridFrequencyComponent::publish_counter_(sensor::Sensor *s, uint32_t value) {
   // only on change, so the counters do not flood Home Assistant
   if (s != nullptr && (!s->has_state() || s->get_raw_state() != static_cast<float>(value)))
@@ -274,6 +323,10 @@ void GridFrequencyComponent::publish_diagnostics_() {
   publish_counter_(this->adc_restarts_sensor_, this->restarts_);
   publish_counter_(this->buffer_overflows_sensor_, this->overflows_);
   publish_counter_(this->rejected_outliers_sensor_, this->jump_filter_.rejected());
+  if (this->calibration_sensor_ != nullptr &&
+      (!this->calibration_sensor_->has_state() ||
+       std::fabs(this->calibration_sensor_->get_raw_state() - this->calibration_ppm_) >= 0.005f))
+    this->calibration_sensor_->publish_state(this->calibration_ppm_);
   if (this->measured_sample_rate_sensor_ != nullptr && this->measured_rate_ > 0)
     this->measured_sample_rate_sensor_->publish_state(this->measured_rate_);
 }
@@ -286,7 +339,16 @@ void GridFrequencyComponent::dump_config() {
   ESP_LOGCONFIG(TAG, "  Nominal frequency: %d Hz", this->nominal_);
   ESP_LOGCONFIG(TAG, "  Sample rate: %u Hz, averaged by %u", (unsigned) this->sample_rate_,
                 (unsigned) this->decimation_);
-  ESP_LOGCONFIG(TAG, "  Calibration: %.2f ppm", this->calibration_ppm_);
+#ifdef USE_GRID_FREQUENCY_AUTO_CALIBRATION
+  if (this->clock_ != nullptr) {
+    const ClockCalibrator &c = this->clock_calibrator_;
+    ESP_LOGCONFIG(TAG, "  Calibration: auto, now %.2f ppm (%s, %u time syncs over %.1f h)", this->calibration_ppm_,
+                  c.valid() ? "learned" : "still learning", (unsigned) c.syncs(), c.span() / 3600.0);
+  } else
+#endif
+  {
+    ESP_LOGCONFIG(TAG, "  Calibration: %.2f ppm", this->calibration_ppm_);
+  }
   ESP_LOGCONFIG(TAG, "  Minimum signal level: %.1f %%", this->min_signal_level_);
   ESP_LOGCONFIG(TAG, "  Minimum quality: %.0f %%", this->min_quality_);
   if (this->jump_filter_.max_jump() > 0) {
@@ -310,6 +372,7 @@ void GridFrequencyComponent::dump_config() {
   LOG_SENSOR("  ", "Buffer overflows", this->buffer_overflows_sensor_);
   LOG_SENSOR("  ", "Rejected outliers", this->rejected_outliers_sensor_);
   LOG_SENSOR("  ", "Measured sample rate", this->measured_sample_rate_sensor_);
+  LOG_SENSOR("  ", "Calibration", this->calibration_sensor_);
   if (this->is_failed())
     ESP_LOGE(TAG, "  Setup failed, see the log above");
 }

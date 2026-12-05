@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cmath>
 #include <random>
+#include "grid_frequency/clock_calibrator.h"
 #include "grid_frequency/jump_filter.h"
 #include "grid_frequency/phase_estimator.h"
 using namespace esphome::grid_frequency;
@@ -103,6 +104,74 @@ int main() {
     bool ok = j.feed(50.0).action == A::PUBLISH && j.feed(51.0).action == A::PUBLISH;
     expect("jump filter: max_jump 0 turns it off", ok);
   }
+  // ---- clock calibrator (calibration_ppm: auto) ----
+  // Simulates a crystal that is off by err_ppm (positive = runs fast, frequency
+  // reads too low) and a time sync every interval_s with network jitter.
+  // ha_style: Home Assistant time, whole seconds, only set when off by > 1 s.
+  struct Sim {
+    ClockCalibrator cal;
+    std::mt19937 rng{11};
+    double real_s = 0, err_ppm = 0, jitter_ms = 5, interval_s = 900, set_sys_s = 0, set_timer_s = 0;
+    bool ha_style = false, synced = false;
+    double timer_s() const { return real_s * (1 + err_ppm * 1e-6); }
+    void run(double hours) {
+      std::normal_distribution<double> nd(0.0, jitter_ms * 1e-3);
+      const double end = real_s + hours * 3600;
+      while (real_s < end) {
+        real_s += interval_s;
+        const double t = timer_s();
+        double sys;
+        if (!ha_style) {
+          sys = real_s + nd(rng);                  // SNTP sets the clock every time
+        } else {
+          const double now = set_sys_s + (t - set_timer_s);  // free-running system clock
+          const double epoch = std::floor(real_s + nd(rng));
+          if (!synced || std::fabs(epoch - std::floor(now)) > 1) {
+            set_sys_s = epoch; set_timer_s = t; synced = true;
+          }
+          sys = set_sys_s + (t - set_timer_s);
+        }
+        cal.add_sync((int64_t) std::llround(t * 1e6), (int64_t) std::llround(1.7e15 + sys * 1e6));
+      }
+    }
+  };
+  auto cal_check = [&](const char *name, bool ok, const ClockCalibrator &c) {
+    printf("%-38s ppm %+8.3f  err %6.3f  syncs %4u  valid %d  %s\n", name, c.ppm(), c.ppm_error(),
+           (unsigned) c.syncs(), (int) c.valid(), ok ? "OK" : "FAIL");
+    if (!ok) fails++;
+  };
+  {
+    Sim s; s.err_ppm = 23; s.run(3);
+    cal_check("clock: 3 h is not enough yet", !s.cal.valid(), s.cal);
+    s.run(21);
+    cal_check("clock: +23 ppm after 24 h (SNTP)", s.cal.valid() && std::fabs(s.cal.ppm() - 23) < 0.3, s.cal);
+  }
+  {
+    Sim s; s.err_ppm = -31; s.jitter_ms = 30; s.run(24);
+    cal_check("clock: -31 ppm, 30 ms jitter", s.cal.valid() && std::fabs(s.cal.ppm() + 31) < 0.5, s.cal);
+  }
+  {
+    Sim s; s.err_ppm = 23; s.ha_style = true; s.run(72);
+    cal_check("clock: HA time (whole seconds)", !s.cal.valid() || std::fabs(s.cal.ppm() - 23) < 1.0, s.cal);
+  }
+  {
+    Sim s; s.err_ppm = 23; s.run(48); s.err_ppm = 26; s.run(96);
+    cal_check("clock: follows a change 23 -> 26 ppm", s.cal.valid() && std::fabs(s.cal.ppm() - 26) < 0.5, s.cal);
+  }
+  {
+    Sim s; s.err_ppm = 12.5; s.run(24 * 60);
+    cal_check("clock: stable over 60 days", s.cal.valid() && std::fabs(s.cal.ppm() - 12.5) < 0.2, s.cal);
+  }
+  {
+    Sim s; s.err_ppm = 23; s.run(24);
+    ClockCalibrator &c = s.cal;
+    s.real_s += 600;
+    const int64_t t = (int64_t) std::llround(s.timer_s() * 1e6);
+    bool ok = !c.add_sync(t, (int64_t) std::llround(1.7e15 + (s.real_s + 3600) * 1e6));  // clock set 1 h ahead
+    ok &= c.syncs() == 1 && !c.valid() && c.resets() == 1;
+    cal_check("clock: jump of 1 h starts over", ok, c);
+  }
+
   printf(fails ? "\n%d FAILED\n" : "\nall passed\n", fails);
   return fails ? 1 : 0;
 }
