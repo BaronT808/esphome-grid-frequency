@@ -5,6 +5,7 @@
 #include <random>
 #include "grid_frequency/clock_calibrator.h"
 #include "grid_frequency/jump_filter.h"
+#include "grid_frequency/ripple_detector.h"
 #include "grid_frequency/phase_estimator.h"
 using namespace esphome::grid_frequency;
 
@@ -170,6 +171,53 @@ int main() {
     bool ok = !c.add_sync(t, (int64_t) std::llround(1.7e15 + (s.real_s + 3600) * 1e6));  // clock set 1 h ahead
     ok &= c.syncs() == 1 && !c.valid() && c.resets() == 1;
     cal_check("clock: jump of 1 h starts over", ok, c);
+  }
+
+  // ---- ripple control detector ----
+  {
+    // ADC-like signal at 5 kHz: offset, 50 Hz hum with harmonics, noise and
+    // a 216 2/3 Hz tone of `tone` % of the hum while on.
+    auto ripple_run = [&](double fs, double mains_f, double tone, double on_s, double off_s, double ripple_f,
+                          float &peak_on, float &peak_off, double noise = 0.0) {
+      RippleDetector d;
+      d.configure(fs, 50.0, ripple_f);
+      std::mt19937 rng(5); std::normal_distribution<double> nd(0.0, noise > 0 ? noise : 1e-12);
+      const double amp = 600;
+      peak_on = peak_off = 0;
+      for (long k = 0; k < (long) (fs * 4.0); k++) {
+        const double t = k / fs;
+        const bool on = t >= on_s && t < off_s;
+        double x = 2000 + amp * std::sin(2 * M_PI * mains_f * t) + 0.3 * amp * std::sin(2 * M_PI * 3 * mains_f * t + 1) +
+                   0.15 * amp * std::sin(2 * M_PI * 5 * mains_f * t + 2) + nd(rng);
+        if (on) x += tone / 100.0 * amp * std::sin(2 * M_PI * ripple_f * t);
+        d.add(x);
+        const float l = d.last();
+        if (l >= 0 && d.window() > 0 && k % d.window() == d.window() - 1) {
+          // only judge windows that lie completely inside or outside the tone
+          const double ws = (k + 1 - (long) d.window()) / fs, we = (k + 1) / fs;
+          if (ws >= on_s && we <= off_s) { if (l > peak_on) peak_on = l; }
+          else if (we <= on_s - 0.001 || ws >= off_s + 0.001) { if (l > peak_off) peak_off = l; }
+        }
+      }
+    };
+    float on, off;
+    auto rcheck = [&](const char *name, bool ok) {
+      printf("%-38s on %6.3f %%  off %6.3f %%  %s\n", name, on, off, ok ? "OK" : "FAIL");
+      if (!ok) fails++;
+    };
+    ripple_run(5000, 50.0, 2.0, 1.0, 2.0, 50.0 * 13 / 3, on, off);
+    rcheck("ripple: 2 % tone, clean", std::fabs(on - 2.0) < 0.05 && off < 0.01);
+    ripple_run(5000, 50.0, 2.0, 1.0, 2.0, 50.0 * 13 / 3, on, off, 8.0);
+    rcheck("ripple: 2 % tone, ADC noise", std::fabs(on - 2.0) < 0.4 && off < 0.5);
+    ripple_run(5000, 50.1, 0.0, 1.0, 2.0, 50.1 * 13 / 3, on, off);
+    rcheck("ripple: no tone, grid at 50.1 Hz", on < 0.1 && off < 0.1);
+    ripple_run(5000, 49.9, 2.0, 1.0, 2.0, 50.0 * 13 / 3, on, off);
+    rcheck("ripple: tone, grid at 49.9 Hz", std::fabs(on - 2.0) < 0.1 && off < 0.1);
+    RippleDetector d; d.configure(5000, 50, 216.6667);
+    for (int i = 0; i < 900; i++) d.add(2000 + 600 * std::sin(2 * M_PI * 50 * i / 5000.0));
+    bool ok = d.take_peak() >= 0 && d.take_peak() < 0;  // peak is reset after reading
+    printf("%-38s %s\n", "ripple: peak resets after reading", ok ? "OK" : "FAIL");
+    if (!ok) fails++;
   }
 
   printf(fails ? "\n%d FAILED\n" : "\nall passed\n", fails);

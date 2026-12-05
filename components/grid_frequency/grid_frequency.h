@@ -12,6 +12,7 @@
 #include "clock_calibrator.h"
 #include "jump_filter.h"
 #include "phase_estimator.h"
+#include "ripple_detector.h"
 
 #include <esp_adc/adc_continuous.h>
 
@@ -36,6 +37,8 @@ class GridFrequencyComponent : public PollingComponent {
   void set_rejected_outliers_sensor(sensor::Sensor *s) { this->rejected_outliers_sensor_ = s; }
   void set_measured_sample_rate_sensor(sensor::Sensor *s) { this->measured_sample_rate_sensor_ = s; }
   void set_calibration_sensor(sensor::Sensor *s) { this->calibration_sensor_ = s; }
+  void set_ripple_control_sensor(sensor::Sensor *s) { this->ripple_control_sensor_ = s; }
+  void set_ripple_frequency(float f) { this->ripple_frequency_ = f; }
 #ifdef USE_GRID_FREQUENCY_AUTO_CALIBRATION
   void set_auto_calibration(time::RealTimeClock *clock) { this->clock_ = clock; }
 #endif
@@ -72,6 +75,9 @@ class GridFrequencyComponent : public PollingComponent {
   sensor::Sensor *rejected_outliers_sensor_{nullptr};
   sensor::Sensor *measured_sample_rate_sensor_{nullptr};
   sensor::Sensor *calibration_sensor_{nullptr};
+  sensor::Sensor *ripple_control_sensor_{nullptr};
+  float ripple_frequency_{216.6667f};
+  RippleDetector ripple_;
 
   // calibration_ppm: auto
 #ifdef USE_GRID_FREQUENCY_AUTO_CALIBRATION

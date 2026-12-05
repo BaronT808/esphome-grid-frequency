@@ -108,6 +108,7 @@ Complete examples for every chip and one with a Bluetooth proxy are in the folde
 | `min_quality` | `30` | Below this signal quality (%) no frequency is published ("unknown" instead of a wrong value) |
 | `max_jump` | `0.05` | Jump filter in Hz. A value that jumps further than this is held back for one update and only published if the next value confirms it. `0` turns the filter off. |
 | `sample_rate` | `20000` | ADC sample rate in Hz (normally leave it) |
+| `ripple_frequency` | `216.6667` | Tone frequency of the ripple control in Hz, only with the `ripple_control` sensor (section 5) |
 
 #### Optional: ESPHome optimisation hints
 
@@ -148,6 +149,16 @@ Optional diagnostic sensors (add them like `quality`, e.g. `adc_restarts: { name
 | `rejected_outliers` | Values the jump filter (`max_jump`) threw away since boot |
 | `measured_sample_rate` | ADC sample rate measured against the ESP timer, in Hz |
 | `calibration` | Calibration in use, in ppm (fixed or learned with `calibration_ppm: auto`) |
+
+**Ripple control (experimental).** Many grid operators switch night tariffs, heat pumps or street lights with short tone bursts on the mains (Tonfrequenz-Rundsteuerung, e.g. 216 ⅔ Hz). The wire hears them together with the hum. The optional sensor `ripple_control` shows the level of this tone in % of the 50 Hz hum, so it does not depend on where the wire lies. Each update publishes the highest value since the last one, so a short burst is not missed. Ask your grid operator for the frequency (often printed on the ripple control receiver in the meter cabinet) and set it with `ripple_frequency`.
+
+```yaml
+    ripple_frequency: 216.6667
+    ripple_control:
+      name: "Ripple control"
+```
+
+Without a tone the value stays close to 0 %. During a telegram it rises for a few seconds to minutes. How high depends on the grid and on the distance to the transformer. This is a first test version: the readings tell whether and when telegrams arrive, not what they say.
 
 ### 6. Accuracy and calibration
 
@@ -349,6 +360,7 @@ Vollständige Beispiele für jeden Chip und eines mit Bluetooth-Proxy liegen im 
 | `min_quality` | `30` | Unterhalb dieser Signalqualität (%) wird keine Frequenz gemeldet („unbekannt“ statt eines falschen Werts) |
 | `max_jump` | `0.05` | Sprungfilter in Hz. Ein Wert, der weiter springt, wird einen Messzyklus zurückgehalten und nur gemeldet, wenn der nächste Wert ihn bestätigt. `0` schaltet den Filter ab. |
 | `sample_rate` | `20000` | ADC-Abtastrate in Hz (normalerweise so lassen) |
+| `ripple_frequency` | `216.6667` | Tonfrequenz der Rundsteuerung in Hz, nur mit dem Sensor `ripple_control` (Abschnitt 5) |
 
 #### Optional: Optimierungshinweise von ESPHome
 
@@ -390,6 +402,16 @@ Optionale Diagnose-Sensoren (so wie `quality` eintragen, z. B. `adc_restarts: { 
 | `rejected_outliers` | Werte, die der Sprungfilter (`max_jump`) seit dem Start verworfen hat |
 | `measured_sample_rate` | ADC-Abtastrate, gemessen gegen den ESP-Timer, in Hz |
 | `calibration` | Verwendete Kalibrierung in ppm (fest eingetragen oder mit `calibration_ppm: auto` gelernt) |
+
+**Rundsteuersignal (experimentell).** Viele Netzbetreiber schalten Nachttarif, Wärmepumpen oder Straßenlaternen mit kurzen Tonimpulsen auf dem Netz (Tonfrequenz-Rundsteuerung, z. B. 216 ⅔ Hz). Der Draht hört sie zusammen mit dem Brummen. Der optionale Sensor `ripple_control` zeigt den Pegel dieses Tons in % des 50-Hz-Brummens, dadurch hängt er nicht davon ab, wo der Draht liegt. Jedes Update meldet den höchsten Wert seit dem letzten, so geht kein kurzer Impuls verloren. Die Frequenz kennt dein Netzbetreiber (oft steht sie auch auf dem Rundsteuerempfänger im Zählerschrank), eingetragen wird sie mit `ripple_frequency`.
+
+```yaml
+    ripple_frequency: 216.6667
+    ripple_control:
+      name: "Rundsteuersignal"
+```
+
+Ohne Ton bleibt der Wert nahe 0 %. Während eines Telegramms steigt er für einige Sekunden bis Minuten. Wie hoch, hängt vom Netz und vom Abstand zum Trafo ab. Das ist eine erste Testversion: Man sieht, ob und wann Telegramme kommen, aber noch nicht, was sie bedeuten.
 
 ### 6. Genauigkeit und Kalibrierung
 

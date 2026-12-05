@@ -80,6 +80,9 @@ void GridFrequencyComponent::setup() {
     this->decimation_ = 1;
   this->estimator_.configure(static_cast<double>(this->sample_rate_) / this->decimation_, this->nominal_,
                              (1 << SOC_ADC_DIGI_MAX_BITWIDTH) - 1);
+  if (this->ripple_control_sensor_ != nullptr)
+    this->ripple_.configure(static_cast<double>(this->sample_rate_) / this->decimation_, this->nominal_,
+                            this->ripple_frequency_);
 
   if (!this->start_adc_()) {
     this->mark_failed();
@@ -154,6 +157,7 @@ void GridFrequencyComponent::restart_adc_() {
   s_overflow = false;
   // the measurement starts over: new phase history and rate measurement
   this->estimator_.reset();
+  this->ripple_.reset();
   this->jump_filter_.reset();
   this->dec_count_ = this->dec_sum_ = 0;
   this->base_set_ = false;
@@ -184,6 +188,7 @@ void GridFrequencyComponent::read_samples_() {
     this->overflows_++;
     ESP_LOGW(TAG, "ADC buffer overflow, restarting the measurement");
     this->estimator_.reset();
+    this->ripple_.reset();
     this->jump_filter_.reset();
     this->dec_count_ = this->dec_sum_ = 0;
     this->base_set_ = false;
@@ -206,7 +211,10 @@ void GridFrequencyComponent::read_samples_() {
       this->raw_count_++;
       this->dec_sum_ += data;
       if (++this->dec_count_ == this->decimation_) {
-        this->estimator_.add(static_cast<double>(this->dec_sum_) / this->decimation_);
+        const double v = static_cast<double>(this->dec_sum_) / this->decimation_;
+        this->estimator_.add(v);
+        if (this->ripple_control_sensor_ != nullptr)
+          this->ripple_.add(v);
         this->dec_sum_ = 0;
         this->dec_count_ = 0;
       }
@@ -260,6 +268,12 @@ void GridFrequencyComponent::update() {
     this->signal_level_sensor_->publish_state(r.points > 0 ? level : NAN);
   if (this->quality_sensor_ != nullptr)
     this->quality_sensor_->publish_state(r.points > 0 ? r.quality * 100.0f : NAN);
+  if (this->ripple_control_sensor_ != nullptr) {
+    // highest ripple level since the last update
+    const float ripple = this->ripple_.take_peak();
+    if (ripple >= 0)
+      this->ripple_control_sensor_->publish_state(ripple);
+  }
 
   if (this->frequency_sensor_ == nullptr)
     return;
@@ -373,6 +387,10 @@ void GridFrequencyComponent::dump_config() {
   LOG_SENSOR("  ", "Rejected outliers", this->rejected_outliers_sensor_);
   LOG_SENSOR("  ", "Measured sample rate", this->measured_sample_rate_sensor_);
   LOG_SENSOR("  ", "Calibration", this->calibration_sensor_);
+  if (this->ripple_control_sensor_ != nullptr)
+    ESP_LOGCONFIG(TAG, "  Ripple control: %.3f Hz, window %u samples (experimental)", this->ripple_frequency_,
+                  (unsigned) this->ripple_.window());
+  LOG_SENSOR("  ", "Ripple control", this->ripple_control_sensor_);
   if (this->is_failed())
     ESP_LOGE(TAG, "  Setup failed, see the log above");
 }
