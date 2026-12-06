@@ -28,6 +28,10 @@ esp32_ble_tracker:
 bluetooth_proxy:
   active: true
 
+# Network time, used by calibration_ppm: auto
+time:
+  - platform: sntp
+
 sensor:
   - platform: grid_frequency
     pin: GPIO34
@@ -39,3 +43,5 @@ sensor:
       name: "Grid frequency signal level"
     quality:
       name: "Grid frequency signal quality"
+    calibration:
+      name: "Grid frequency calibration"

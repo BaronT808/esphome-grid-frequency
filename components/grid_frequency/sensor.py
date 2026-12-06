@@ -3,6 +3,8 @@
 Copyright (C) 2026 BaronT808 – GPL-3.0
 """
 
+import logging
+
 import esphome.codegen as cg
 from esphome.components import sensor
 from esphome.components import time as time_
@@ -15,6 +17,7 @@ from esphome.components.esp32 import (
 )
 import esphome.config_validation as cv
 import esphome.final_validate as fv
+from esphome.core import CORE
 
 try:  # ESPHome 2025.10+ leaves unused ESP-IDF components out of the build
     from esphome.components.esp32 import include_builtin_idf_component
@@ -36,6 +39,8 @@ from esphome.const import (
 
 DEPENDENCIES = ["esp32"]
 CODEOWNERS = ["@BaronT808"]
+
+_LOGGER = logging.getLogger(__name__)
 
 CONF_SIGNAL_LEVEL = "signal_level"
 CONF_QUALITY = "quality"
@@ -87,8 +92,9 @@ CONFIG_SCHEMA = cv.Schema(
         cv.GenerateID(): cv.declare_id(GridFrequencyComponent),
         cv.Required(CONF_PIN): _validate_pin,
         cv.Optional(CONF_NOMINAL_FREQUENCY, default=50): cv.one_of(50, 60, int=True),
-        # a fixed value, or "auto": learn it from network time (SNTP)
-        cv.Optional(CONF_CALIBRATION_PPM, default=0.0): cv.Any(
+        # a fixed value, or "auto": learn it from network time (SNTP).
+        # Left out: auto if an sntp time source is configured, else 0.
+        cv.Optional(CONF_CALIBRATION_PPM): cv.Any(
             cv.one_of(CALIBRATION_AUTO, lower=True),
             cv.float_range(min=-200.0, max=200.0),
         ),
@@ -164,8 +170,18 @@ CONFIG_SCHEMA = cv.Schema(
 ).extend(cv.polling_component_schema("3s"))
 
 
+def _sntp_clock(config, full_config):
+    """True if the time source in time_id is an sntp clock."""
+    if CONF_TIME_ID not in config:
+        return False
+    for clock in full_config.get("time", []):
+        if clock.get(CONF_ID) == config[CONF_TIME_ID]:
+            return clock.get(CONF_PLATFORM) == "sntp"
+    return False
+
+
 def _final_validate(config):
-    if config[CONF_CALIBRATION_PPM] != CALIBRATION_AUTO:
+    if config.get(CONF_CALIBRATION_PPM) != CALIBRATION_AUTO:
         return config
     if CONF_TIME_ID not in config:
         raise cv.Invalid(
@@ -195,12 +211,21 @@ async def to_code(config):
     await cg.register_component(var, config)
     cg.add(var.set_gpio(config[CONF_PIN]))
     cg.add(var.set_nominal_frequency(config[CONF_NOMINAL_FREQUENCY]))
-    if config[CONF_CALIBRATION_PPM] == CALIBRATION_AUTO:
+    calibration = config.get(CONF_CALIBRATION_PPM)
+    if calibration is None:
+        # default: learn it whenever network time is there
+        calibration = CALIBRATION_AUTO if _sntp_clock(config, CORE.config) else 0.0
+        if calibration == 0.0:
+            _LOGGER.info(
+                "grid_frequency: no 'time: - platform: sntp', so calibration_ppm is 0. "
+                "Add sntp to let the ESP learn its crystal error (calibration_ppm: auto)."
+            )
+    if calibration == CALIBRATION_AUTO:
         cg.add_define("USE_GRID_FREQUENCY_AUTO_CALIBRATION")
         clock = await cg.get_variable(config[CONF_TIME_ID])
         cg.add(var.set_auto_calibration(clock))
     else:
-        cg.add(var.set_calibration_ppm(config[CONF_CALIBRATION_PPM]))
+        cg.add(var.set_calibration_ppm(calibration))
     cg.add(var.set_sample_rate(config[CONF_SAMPLE_RATE]))
     cg.add(var.set_min_signal_level(config[CONF_MIN_SIGNAL_LEVEL]))
     cg.add(var.set_min_quality(config[CONF_MIN_QUALITY]))

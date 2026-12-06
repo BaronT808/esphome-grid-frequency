@@ -39,18 +39,25 @@ wifi:
 
 captive_portal:
 
+# Network time, used by calibration_ppm: auto
+time:
+  - platform: sntp
+
 sensor:
   - platform: grid_frequency
     pin: ${pin}
     update_interval: 3s
-    # Fixed correction for the crystal, see the README
-    calibration_ppm: 0
+    # Correction for the crystal: "auto" learns it from network time
+    # (needs the sntp time above), or a fixed value in ppm. See README.
+    calibration_ppm: auto
     frequency:
       name: "Grid frequency"
     signal_level:
       name: "Signal level"
     quality:
       name: "Signal quality"
+    calibration:
+      name: "Calibration"
 
   - platform: wifi_signal
     name: "Wi-Fi signal"
