@@ -246,7 +246,7 @@ int main() {
       printf("%-38s %d, %.2f / %.2f Hz\n", "ripple: noise references", n.refs(), n.ref_frequency(0), n.ref_frequency(1));
     }
     {
-      // scanner: wire-like noise and harmonics, a 1 % telegram at 316 2/3 Hz
+      // scanner: wire-like noise and harmonics, a 2 % telegram at 316 2/3 Hz
       // (1 s on, 1 s off) after 90 s of quiet
       RippleScanner sc;
       sc.configure(5000, 50, RIPPLE_SCAN_DEFAULT, RIPPLE_SCAN_DEFAULT_COUNT);
@@ -259,16 +259,16 @@ int main() {
           const double t = (blk * 15000 + k) / 5000.0;
           double x = 2000 + 600 * std::sin(2 * M_PI * fg * t) + 180 * std::sin(2 * M_PI * 3 * fg * t + 1) +
                      90 * std::sin(2 * M_PI * 5 * fg * t + 2) + 30 * std::sin(2 * M_PI * 7 * fg * t) + nd(rng);
-          if (tele && std::fmod(t, 2.0) < 1.0) x += 6.0 * std::sin(2 * M_PI * tone * t);
+          if (tele && std::fmod(t, 2.0) < 1.0) x += 12.0 * std::sin(2 * M_PI * tone * t);
           sc.add(x);
         }
-        float f, l;
-        if (!sc.take(f, l)) continue;
+        float f, l, r;
+        if (!sc.take(f, l, r)) continue;
         warm = true;
         if (tele && blk >= 32) { tele_n++; if (std::fabs(f - tone) < 1) tele_right++; tele_min = std::min(tele_min, l); }
         else if (blk < 30 || blk >= 44) quiet_max = std::max(quiet_max, l);
       }
-      const bool ok = warm && tele_right == tele_n && tele_n > 0 && tele_min > 0.4f && quiet_max == 0.0f;
+      const bool ok = warm && tele_right == tele_n && tele_n > 0 && tele_min > 0.9f && quiet_max == 0.0f;
       printf("%-38s %d freqs, telegram %d/%d at 316.67 Hz, min %.2f %%, quiet max %.2f %%  %s\n",
              "ripple scan: find a telegram", sc.count(), tele_right, tele_n, tele_min, quiet_max, ok ? "OK" : "FAIL");
       if (!ok) fails++;

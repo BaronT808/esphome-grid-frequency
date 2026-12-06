@@ -62,3 +62,5 @@ sensor:
       name: "Grid frequency ripple scan frequency"
     ripple_scan_level:
       name: "Grid frequency ripple scan level"
+    ripple_scan_ratio:
+      name: "Grid frequency ripple scan ratio"

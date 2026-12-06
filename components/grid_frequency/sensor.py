@@ -59,6 +59,7 @@ CONF_RIPPLE_CONTROL = "ripple_control"
 CONF_RIPPLE_FREQUENCY = "ripple_frequency"
 CONF_RIPPLE_SCAN_FREQUENCY = "ripple_scan_frequency"
 CONF_RIPPLE_SCAN_LEVEL = "ripple_scan_level"
+CONF_RIPPLE_SCAN_RATIO = "ripple_scan_ratio"
 CALIBRATION_AUTO = "auto"
 UNIT_PPM = "ppm"
 
@@ -187,6 +188,12 @@ CONFIG_SCHEMA = cv.Schema(
             state_class=STATE_CLASS_MEASUREMENT,
             icon="mdi:radar",
         ),
+        # how far the strongest frequency lies above its own background
+        cv.Optional(CONF_RIPPLE_SCAN_RATIO): sensor.sensor_schema(
+            accuracy_decimals=2,
+            state_class=STATE_CLASS_MEASUREMENT,
+            icon="mdi:radar",
+        ),
         # ADC sample rate measured against the ESP timer (crystal)
         cv.Optional(CONF_MEASURED_SAMPLE_RATE): sensor.sensor_schema(
             unit_of_measurement=UNIT_HERTZ,
@@ -282,3 +289,5 @@ async def to_code(config):
         cg.add(var.set_ripple_scan_frequency_sensor(await sensor.new_sensor(conf)))
     if conf := config.get(CONF_RIPPLE_SCAN_LEVEL):
         cg.add(var.set_ripple_scan_level_sensor(await sensor.new_sensor(conf)))
+    if conf := config.get(CONF_RIPPLE_SCAN_RATIO):
+        cg.add(var.set_ripple_scan_ratio_sensor(await sensor.new_sensor(conf)))

@@ -42,6 +42,7 @@ class GridFrequencyComponent : public PollingComponent {
   void set_ripple_frequency(float f) { this->ripple_frequency_ = f; }
   void set_ripple_scan_frequency_sensor(sensor::Sensor *s) { this->ripple_scan_frequency_sensor_ = s; }
   void set_ripple_scan_level_sensor(sensor::Sensor *s) { this->ripple_scan_level_sensor_ = s; }
+  void set_ripple_scan_ratio_sensor(sensor::Sensor *s) { this->ripple_scan_ratio_sensor_ = s; }
 #ifdef USE_GRID_FREQUENCY_AUTO_CALIBRATION
   void set_auto_calibration(time::RealTimeClock *clock) { this->clock_ = clock; }
 #endif
@@ -83,6 +84,7 @@ class GridFrequencyComponent : public PollingComponent {
   RippleDetector ripple_;
   sensor::Sensor *ripple_scan_frequency_sensor_{nullptr};
   sensor::Sensor *ripple_scan_level_sensor_{nullptr};
+  sensor::Sensor *ripple_scan_ratio_sensor_{nullptr};
   RippleScanner *ripple_scanner_{nullptr};  // only allocated when used (~1.5 kB)
   bool ripple_scan_hit_{false};
 

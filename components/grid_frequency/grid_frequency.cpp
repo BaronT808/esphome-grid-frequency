@@ -80,7 +80,8 @@ void GridFrequencyComponent::setup() {
     this->decimation_ = 1;
   this->estimator_.configure(static_cast<double>(this->sample_rate_) / this->decimation_, this->nominal_,
                              (1 << SOC_ADC_DIGI_MAX_BITWIDTH) - 1);
-  if (this->ripple_scan_frequency_sensor_ != nullptr || this->ripple_scan_level_sensor_ != nullptr) {
+  if (this->ripple_scan_frequency_sensor_ != nullptr || this->ripple_scan_level_sensor_ != nullptr ||
+      this->ripple_scan_ratio_sensor_ != nullptr) {
     this->ripple_scanner_ = new RippleScanner();  // NOLINT
     this->ripple_scanner_->configure(static_cast<float>(this->sample_rate_) / this->decimation_, this->nominal_,
                                      RIPPLE_SCAN_DEFAULT, RIPPLE_SCAN_DEFAULT_COUNT);
@@ -281,8 +282,10 @@ void GridFrequencyComponent::update() {
     if (ripple >= 0)
       this->ripple_control_sensor_->publish_state(ripple);
   }
-  float scan_f, scan_l;
-  if (this->ripple_scanner_ != nullptr && this->ripple_scanner_->take(scan_f, scan_l)) {
+  float scan_f, scan_l, scan_r;
+  if (this->ripple_scanner_ != nullptr && this->ripple_scanner_->take(scan_f, scan_l, scan_r)) {
+    if (this->ripple_scan_ratio_sensor_ != nullptr)
+      this->ripple_scan_ratio_sensor_->publish_state(scan_r);
     if (this->ripple_scan_frequency_sensor_ != nullptr)
       this->ripple_scan_frequency_sensor_->publish_state(scan_l > 0 ? scan_f : NAN);
     if (this->ripple_scan_level_sensor_ != nullptr)
@@ -422,6 +425,7 @@ void GridFrequencyComponent::dump_config() {
   }
   LOG_SENSOR("  ", "Ripple scan frequency", this->ripple_scan_frequency_sensor_);
   LOG_SENSOR("  ", "Ripple scan level", this->ripple_scan_level_sensor_);
+  LOG_SENSOR("  ", "Ripple scan ratio", this->ripple_scan_ratio_sensor_);
   if (this->is_failed())
     ESP_LOGE(TAG, "  Setup failed, see the log above");
 }

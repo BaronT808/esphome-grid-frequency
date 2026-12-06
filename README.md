@@ -165,13 +165,15 @@ Without a tone the value mostly stays at 0 % with occasional small spikes (up to
 
 Frequencies a few Hz away from a strong harmonic of the hum (e.g. 168 Hz, close to 150 Hz) show a slightly higher floor without a tone (about 0.2 % in the tests). Multiples of 50/3 Hz such as 216 ⅔, 316 ⅔ or 383 ⅓ Hz work best.
 
-**Ripple control search (experimental).** Don't know your frequency? The sensors `ripple_scan_frequency` and `ripple_scan_level` listen on all frequencies known in Germany at the same time (25 after leaving out the ones too close to a harmonic of the hum, e.g. 194, 308 ⅓ or 410 Hz). Every frequency learns its own background over about 10 minutes, the first minute after a start is spent learning. When a frequency rises clearly above its background for some seconds, `ripple_scan_frequency` shows it (in Hz) and `ripple_scan_level` its level in %; the log says `Ripple scan: tone at … Hz`. The rest of the time the level is 0 and the frequency empty. Let it run for a day and look for the moments when the level is above 0.
+**Ripple control search (experimental).** Don't know your frequency? The sensors `ripple_scan_frequency` and `ripple_scan_level` listen on all frequencies known in Germany at the same time (25 after leaving out the ones too close to a harmonic of the hum, e.g. 194, 308 ⅓ or 410 Hz). Every frequency learns its own background over about 10 minutes, the first minute after a start is spent learning. When a frequency rises to at least three times its background for some seconds, `ripple_scan_frequency` shows it (in Hz) and `ripple_scan_level` its level in %; the log says `Ripple scan: tone at … Hz`. The rest of the time the level is 0 and the frequency empty. Let it run for a day and look for the moments when the level is above 0. The optional `ripple_scan_ratio` shows all the time how far the strongest frequency lies above its background (power above background ÷ background): in a house devices switching on and off often lift it above 0.5; a telegram should reach 2 and more.
 
 ```yaml
     ripple_scan_frequency:
       name: "Ripple scan frequency"
     ripple_scan_level:
       name: "Ripple scan level"
+    ripple_scan_ratio:
+      name: "Ripple scan ratio"
 ```
 
 ### 6. Accuracy and calibration
@@ -435,13 +437,15 @@ Ohne Ton bleibt der Wert meist bei 0 %, mit gelegentlichen kleinen Ausschlägen 
 
 Frequenzen, die nur wenige Hz neben einer starken Oberschwingung liegen (z. B. 168 Hz nahe 150 Hz), haben ohne Ton einen etwas höheren Grundpegel (in den Tests etwa 0,2 %). Am besten passen Vielfache von 50/3 Hz wie 216 ⅔, 316 ⅔ oder 383 ⅓ Hz.
 
-**Rundsteuer-Suchlauf (experimentell).** Du kennst deine Frequenz nicht? Die Sensoren `ripple_scan_frequency` und `ripple_scan_level` hören gleichzeitig auf allen in Deutschland bekannten Frequenzen mit (25, nachdem die zu nah an einer Oberschwingung des Brummens weggelassen wurden, z. B. 194, 308 ⅓ oder 410 Hz). Jede Frequenz lernt über etwa 10 Minuten ihren eigenen Grundpegel, die erste Minute nach dem Start ist reine Lernzeit. Steigt eine Frequenz für einige Sekunden deutlich über ihren Grundpegel, zeigt `ripple_scan_frequency` sie an (in Hz) und `ripple_scan_level` ihren Pegel in %; im Log steht `Ripple scan: tone at … Hz`. Sonst ist der Pegel 0 und die Frequenz leer. Am besten einen Tag laufen lassen und nach den Momenten suchen, in denen der Pegel über 0 liegt.
+**Rundsteuer-Suchlauf (experimentell).** Du kennst deine Frequenz nicht? Die Sensoren `ripple_scan_frequency` und `ripple_scan_level` hören gleichzeitig auf allen in Deutschland bekannten Frequenzen mit (25, nachdem die zu nah an einer Oberschwingung des Brummens weggelassen wurden, z. B. 194, 308 ⅓ oder 410 Hz). Jede Frequenz lernt über etwa 10 Minuten ihren eigenen Grundpegel, die erste Minute nach dem Start ist reine Lernzeit. Steigt eine Frequenz für einige Sekunden auf mindestens das Dreifache ihres Grundpegels, zeigt `ripple_scan_frequency` sie an (in Hz) und `ripple_scan_level` ihren Pegel in %; im Log steht `Ripple scan: tone at … Hz`. Sonst ist der Pegel 0 und die Frequenz leer. Am besten einen Tag laufen lassen und nach den Momenten suchen, in denen der Pegel über 0 liegt. Der optionale Sensor `ripple_scan_ratio` zeigt ständig, wie weit die stärkste Frequenz über ihrem Grundpegel liegt (Leistung über Grundpegel ÷ Grundpegel): Im Haus heben ihn Geräte, die an- und ausgehen, oft über 0,5; ein Telegramm sollte 2 und mehr erreichen.
 
 ```yaml
     ripple_scan_frequency:
       name: "Rundsteuer-Suchlauf Frequenz"
     ripple_scan_level:
       name: "Rundsteuer-Suchlauf Pegel"
+    ripple_scan_ratio:
+      name: "Rundsteuer-Suchlauf Abstand"
 ```
 
 ### 6. Genauigkeit und Kalibrierung

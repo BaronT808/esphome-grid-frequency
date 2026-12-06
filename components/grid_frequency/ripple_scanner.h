@@ -11,8 +11,8 @@
 // frequency learns its own background level slowly (about 10 minutes) and
 // only what lies above it counts, averaged over about 10 s. A telegram lasts
 // many seconds and clearly rises above this background. The winner is the
-// frequency that rises most compared with its own background; below half of
-// its background it is taken as noise and nothing is reported.
+// frequency that rises most compared with its own background; below three
+// times its background it is taken as noise and nothing is reported.
 //
 // Frequencies that sit within 2 bins (11 Hz) of a mains harmonic cannot be
 // told apart from the hum and are left out; frequencies within half a bin
@@ -111,7 +111,9 @@ class RippleScanner {
   // The frequency that stands out most over the last ~10 s, relative to its
   // own background, and its level (% of mains, background taken off).
   // Returns false while the background is still being learned.
-  bool take(float &freq, float &level) {
+  // ratio: how far the strongest frequency lies above its background (power
+  // above background / background), also below the threshold.
+  bool take(float &freq, float &level, float &ratio) {
     if (this->learned_ < WARMUP_WINDOWS || this->mains_ <= 0)
       return false;
     int best = -1;
@@ -124,8 +126,10 @@ class RippleScanner {
       }
     }
     this->last_ratio_ = best_ratio;
-    // random noise lifts some frequency by up to ~25 % of its background;
-    // a telegram lifts it by far more
+    ratio = best_ratio;
+    // In a real house the background changes all the time (devices switch
+    // on and off), and some frequency is often 50-100 % above it. A telegram
+    // should lift its frequency to at least three times the background.
     if (best < 0 || best_ratio < MIN_RATIO) {
       freq = 0.0f;
       level = 0.0f;
@@ -170,7 +174,7 @@ class RippleScanner {
   static constexpr double DC_ALPHA = 1e-4;
   static constexpr float BASE_ALPHA = 3e-4f;        // about 10 minutes of 180 ms windows
   static constexpr float AVG_ALPHA = 0.018f;        // about 10 s
-  static constexpr float MIN_RATIO = 0.5f;
+  static constexpr float MIN_RATIO = 2.0f;
   static constexpr uint32_t WARMUP_WINDOWS = 333;  // about 1 minute
   uint32_t window_{900};
   uint32_t n_{0};
