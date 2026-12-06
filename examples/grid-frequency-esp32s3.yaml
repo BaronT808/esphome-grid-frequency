@@ -24,15 +24,22 @@ wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
 
+# Network time, used by calibration_ppm: auto
+time:
+  - platform: sntp
+
 sensor:
   - platform: grid_frequency
     pin: GPIO1
     update_interval: 3s
-    # Fixed correction for the crystal, see README
-    calibration_ppm: 0
+    # Correction for the crystal: "auto" learns it from network time
+    # (needs the sntp time above), or a fixed value in ppm. See README.
+    calibration_ppm: auto
     frequency:
       name: "Grid frequency"
     signal_level:
       name: "Grid frequency signal level"
     quality:
       name: "Grid frequency signal quality"
+    calibration:
+      name: "Grid frequency calibration"

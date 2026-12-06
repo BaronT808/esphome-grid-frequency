@@ -80,11 +80,14 @@ external_components:
   - source: github://BaronT808/esphome-grid-frequency@main
     components: [grid_frequency]
 
+time:
+  - platform: sntp
+
 sensor:
   - platform: grid_frequency
     pin: GPIO3
     update_interval: 3s
-    calibration_ppm: 0
+    calibration_ppm: auto
     frequency:
       name: "Grid frequency"
     signal_level:
@@ -102,7 +105,7 @@ Complete examples for every chip and one with a Bluetooth proxy are in the folde
 |---|---|---|
 | `pin` | – | ADC1 pin with the antenna |
 | `update_interval` | `3s` | Measuring window. Longer = steadier value and fewer database entries. With a weak signal use `5s` or `10s`. |
-| `calibration_ppm` | `0` | Correction for the crystal of your board in ppm, or `auto` to learn it from network time (section 6) |
+| `calibration_ppm` | `auto` with sntp, else `0` | Correction for the crystal of your board: `auto` learns it from network time, or a fixed value in ppm (section 6) |
 | `nominal_frequency` | `50` | `60` for 60 Hz grids |
 | `min_signal_level` | `1` | Below this signal level (%) no frequency is published |
 | `min_quality` | `30` | Below this signal quality (%) no frequency is published ("unknown" instead of a wrong value) |
@@ -188,6 +191,9 @@ sensor:
       name: "Grid frequency calibration"
 ```
 
+- **Default:** If your configuration has `time: - platform: sntp`, `auto` is used even without the
+  `calibration_ppm` line. Without sntp the default is `0`. The ready-made firmware from the web installer uses
+  `auto`. In our test the ESP32 learned +22.6 to +23.2 ppm after about 10 hours (measured by hand: +23 ppm).
 - **Learning time:** about 6 to 24 hours, depending on the network. Until then the ESP uses `0`, or the value
   it learned before the last restart. In the log it says `still learning` until the value is ready.
 - The learned value is **stored** and survives restarts and updates. It is stored again at most every 6 hours
@@ -333,11 +339,14 @@ external_components:
   - source: github://BaronT808/esphome-grid-frequency@main
     components: [grid_frequency]
 
+time:
+  - platform: sntp
+
 sensor:
   - platform: grid_frequency
     pin: GPIO3
     update_interval: 3s
-    calibration_ppm: 0
+    calibration_ppm: auto
     frequency:
       name: "Netzfrequenz"
     signal_level:
@@ -356,7 +365,7 @@ Vollständige Beispiele für jeden Chip und eines mit Bluetooth-Proxy liegen im 
 |---|---|---|
 | `pin` | – | ADC1-Pin mit der Antenne |
 | `update_interval` | `3s` | Messfenster. Länger = ruhigerer Wert und weniger Datenbankeinträge. Bei schwachem Signal `5s` oder `10s` nehmen. |
-| `calibration_ppm` | `0` | Korrektur für den Quarz deines Boards in ppm, oder `auto`, um sie aus der Internetzeit zu lernen (Abschnitt 6) |
+| `calibration_ppm` | `auto` mit sntp, sonst `0` | Korrektur für den Quarz deines Boards: `auto` lernt sie aus der Internetzeit, oder ein fester Wert in ppm (Abschnitt 6) |
 | `nominal_frequency` | `50` | `60` für 60-Hz-Netze |
 | `min_signal_level` | `1` | Unterhalb dieser Signalstärke (%) wird keine Frequenz gemeldet |
 | `min_quality` | `30` | Unterhalb dieser Signalqualität (%) wird keine Frequenz gemeldet („unbekannt“ statt eines falschen Werts) |
@@ -443,6 +452,9 @@ sensor:
       name: "Kalibrierung"
 ```
 
+- **Standard:** Steht in deiner Konfiguration `time: - platform: sntp`, wird `auto` auch ohne die Zeile
+  `calibration_ppm` genutzt. Ohne sntp ist der Standard `0`. Die fertige Firmware aus dem Web-Installer nutzt
+  `auto`. Im Test hat der ESP32 nach etwa 10 Stunden +22,6 bis +23,2 ppm gelernt (von Hand gemessen: +23 ppm).
 - **Lernzeit:** etwa 6 bis 24 Stunden, je nach Netzwerk. Bis dahin nutzt der ESP `0` oder den Wert, den er vor
   dem letzten Neustart gelernt hat. Im Log steht `still learning`, solange der Wert noch nicht fertig ist.
 - Der gelernte Wert wird **gespeichert** und übersteht Neustarts und Updates. Er wird höchstens alle 6 Stunden
