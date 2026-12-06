@@ -13,6 +13,7 @@
 #include "jump_filter.h"
 #include "phase_estimator.h"
 #include "ripple_detector.h"
+#include "ripple_scanner.h"
 
 #include <esp_adc/adc_continuous.h>
 
@@ -39,6 +40,8 @@ class GridFrequencyComponent : public PollingComponent {
   void set_calibration_sensor(sensor::Sensor *s) { this->calibration_sensor_ = s; }
   void set_ripple_control_sensor(sensor::Sensor *s) { this->ripple_control_sensor_ = s; }
   void set_ripple_frequency(float f) { this->ripple_frequency_ = f; }
+  void set_ripple_scan_frequency_sensor(sensor::Sensor *s) { this->ripple_scan_frequency_sensor_ = s; }
+  void set_ripple_scan_level_sensor(sensor::Sensor *s) { this->ripple_scan_level_sensor_ = s; }
 #ifdef USE_GRID_FREQUENCY_AUTO_CALIBRATION
   void set_auto_calibration(time::RealTimeClock *clock) { this->clock_ = clock; }
 #endif
@@ -78,6 +81,10 @@ class GridFrequencyComponent : public PollingComponent {
   sensor::Sensor *ripple_control_sensor_{nullptr};
   float ripple_frequency_{216.6667f};
   RippleDetector ripple_;
+  sensor::Sensor *ripple_scan_frequency_sensor_{nullptr};
+  sensor::Sensor *ripple_scan_level_sensor_{nullptr};
+  RippleScanner *ripple_scanner_{nullptr};  // only allocated when used (~1.5 kB)
+  bool ripple_scan_hit_{false};
 
   // calibration_ppm: auto
 #ifdef USE_GRID_FREQUENCY_AUTO_CALIBRATION

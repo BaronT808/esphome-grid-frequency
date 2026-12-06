@@ -57,3 +57,8 @@ sensor:
     ripple_frequency: 216.6667
     ripple_control:
       name: "Grid frequency ripple control"
+    # Experimental: search all known ripple control frequencies at once
+    ripple_scan_frequency:
+      name: "Grid frequency ripple scan frequency"
+    ripple_scan_level:
+      name: "Grid frequency ripple scan level"

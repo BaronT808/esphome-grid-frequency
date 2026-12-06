@@ -6,6 +6,7 @@
 #include "grid_frequency/clock_calibrator.h"
 #include "grid_frequency/jump_filter.h"
 #include "grid_frequency/ripple_detector.h"
+#include "grid_frequency/ripple_scanner.h"
 #include "grid_frequency/phase_estimator.h"
 using namespace esphome::grid_frequency;
 
@@ -243,6 +244,34 @@ int main() {
       on = min_on; off = worst_off;
       rcheck("ripple: 1.5 % tone in wire noise, 3 s", on > 1.0 && on < 2.0 && off < 0.8);
       printf("%-38s %d, %.2f / %.2f Hz\n", "ripple: noise references", n.refs(), n.ref_frequency(0), n.ref_frequency(1));
+    }
+    {
+      // scanner: wire-like noise and harmonics, a 1 % telegram at 316 2/3 Hz
+      // (1 s on, 1 s off) after 90 s of quiet
+      RippleScanner sc;
+      sc.configure(5000, 50, RIPPLE_SCAN_DEFAULT, RIPPLE_SCAN_DEFAULT_COUNT);
+      std::mt19937 rng(11); std::normal_distribution<double> nd(0.0, 60.0);
+      const double fg = 49.97, tone = 950.0 / 3;
+      float quiet_max = 0, tele_min = 100; int tele_right = 0, tele_n = 0; bool warm = false;
+      for (int blk = 0; blk < 50; blk++) {  // 3 s per block
+        const bool tele = blk >= 30 && blk < 40;
+        for (long k = 0; k < 15000; k++) {
+          const double t = (blk * 15000 + k) / 5000.0;
+          double x = 2000 + 600 * std::sin(2 * M_PI * fg * t) + 180 * std::sin(2 * M_PI * 3 * fg * t + 1) +
+                     90 * std::sin(2 * M_PI * 5 * fg * t + 2) + 30 * std::sin(2 * M_PI * 7 * fg * t) + nd(rng);
+          if (tele && std::fmod(t, 2.0) < 1.0) x += 6.0 * std::sin(2 * M_PI * tone * t);
+          sc.add(x);
+        }
+        float f, l;
+        if (!sc.take(f, l)) continue;
+        warm = true;
+        if (tele && blk >= 32) { tele_n++; if (std::fabs(f - tone) < 1) tele_right++; tele_min = std::min(tele_min, l); }
+        else if (blk < 30 || blk >= 44) quiet_max = std::max(quiet_max, l);
+      }
+      const bool ok = warm && tele_right == tele_n && tele_n > 0 && tele_min > 0.4f && quiet_max == 0.0f;
+      printf("%-38s %d freqs, telegram %d/%d at 316.67 Hz, min %.2f %%, quiet max %.2f %%  %s\n",
+             "ripple scan: find a telegram", sc.count(), tele_right, tele_n, tele_min, quiet_max, ok ? "OK" : "FAIL");
+      if (!ok) fails++;
     }
     RippleDetector d; d.configure(5000, 50, 216.6667);
     for (int i = 0; i < 900; i++) d.add(2000 + 600 * std::sin(2 * M_PI * 50 * i / 5000.0));

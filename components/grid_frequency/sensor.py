@@ -57,6 +57,8 @@ CONF_MEASURED_SAMPLE_RATE = "measured_sample_rate"
 CONF_CALIBRATION = "calibration"
 CONF_RIPPLE_CONTROL = "ripple_control"
 CONF_RIPPLE_FREQUENCY = "ripple_frequency"
+CONF_RIPPLE_SCAN_FREQUENCY = "ripple_scan_frequency"
+CONF_RIPPLE_SCAN_LEVEL = "ripple_scan_level"
 CALIBRATION_AUTO = "auto"
 UNIT_PPM = "ppm"
 
@@ -171,6 +173,20 @@ CONFIG_SCHEMA = cv.Schema(
             state_class=STATE_CLASS_MEASUREMENT,
             icon="mdi:sine-wave",
         ),
+        # search all known ripple control frequencies, experimental:
+        # the frequency that stands out and its level
+        cv.Optional(CONF_RIPPLE_SCAN_FREQUENCY): sensor.sensor_schema(
+            unit_of_measurement=UNIT_HERTZ,
+            accuracy_decimals=2,
+            state_class=STATE_CLASS_MEASUREMENT,
+            icon="mdi:radar",
+        ),
+        cv.Optional(CONF_RIPPLE_SCAN_LEVEL): sensor.sensor_schema(
+            unit_of_measurement=UNIT_PERCENT,
+            accuracy_decimals=3,
+            state_class=STATE_CLASS_MEASUREMENT,
+            icon="mdi:radar",
+        ),
         # ADC sample rate measured against the ESP timer (crystal)
         cv.Optional(CONF_MEASURED_SAMPLE_RATE): sensor.sensor_schema(
             unit_of_measurement=UNIT_HERTZ,
@@ -262,3 +278,7 @@ async def to_code(config):
     cg.add(var.set_ripple_frequency(config[CONF_RIPPLE_FREQUENCY]))
     if conf := config.get(CONF_RIPPLE_CONTROL):
         cg.add(var.set_ripple_control_sensor(await sensor.new_sensor(conf)))
+    if conf := config.get(CONF_RIPPLE_SCAN_FREQUENCY):
+        cg.add(var.set_ripple_scan_frequency_sensor(await sensor.new_sensor(conf)))
+    if conf := config.get(CONF_RIPPLE_SCAN_LEVEL):
+        cg.add(var.set_ripple_scan_level_sensor(await sensor.new_sensor(conf)))
