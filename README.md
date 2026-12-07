@@ -111,7 +111,6 @@ Complete examples for every chip and one with a Bluetooth proxy are in the folde
 | `min_quality` | `30` | Below this signal quality (%) no frequency is published ("unknown" instead of a wrong value) |
 | `max_jump` | `0.05` | Jump filter in Hz. A value that jumps further than this is held back for one update and only published if the next value confirms it. `0` turns the filter off. |
 | `sample_rate` | `20000` | ADC sample rate in Hz (normally leave it) |
-| `ripple_frequency` | `216.6667` | Tone frequency of the ripple control in Hz, only with the `ripple_control` sensor (section 5) |
 
 #### Optional: ESPHome optimisation hints
 
@@ -152,29 +151,6 @@ Optional diagnostic sensors (add them like `quality`, e.g. `adc_restarts: { name
 | `rejected_outliers` | Values the jump filter (`max_jump`) threw away since boot |
 | `measured_sample_rate` | ADC sample rate measured against the ESP timer, in Hz |
 | `calibration` | Calibration in use, in ppm (fixed or learned with `calibration_ppm: auto`) |
-
-**Ripple control (experimental).** Many grid operators switch night tariffs, heat pumps or street lights with short tone bursts on the mains (Tonfrequenz-Rundsteuerung, e.g. 216 ⅔ Hz). The wire hears them together with the hum. The optional sensor `ripple_control` shows the level of this tone in % of the 50 Hz hum, so it does not depend on where the wire lies. The sensor also listens right next to the tone (e.g. at 183 ⅓ and 233 ⅓ Hz) and subtracts what it hears there: noise from power supplies or LED drivers on the wire is spread over all frequencies, a real tone only stands out at its own. Each update publishes the average since the last one. Ask your grid operator for the frequency (often printed on the ripple control receiver in the meter cabinet) and set it with `ripple_frequency`. Lists of the frequencies used in Germany: [rundsteuerung.de](https://rundsteuerung.de/frequenzen/deutschland.html) and [Wikipedia](https://de.wikipedia.org/wiki/Liste_der_Rundsteueranlagen_in_Deutschland).
-
-```yaml
-    ripple_frequency: 216.6667
-    ripple_control:
-      name: "Ripple control"
-```
-
-Without a tone the value mostly stays at 0 % with occasional small spikes (up to about 0.5 % on a noisy wire). During a telegram it rises for a few seconds to minutes. How high depends on the grid and on the distance to the transformer. This is a first test version: the readings tell whether and when telegrams arrive, not what they say.
-
-Frequencies a few Hz away from a strong harmonic of the hum (e.g. 168 Hz, close to 150 Hz) show a slightly higher floor without a tone (about 0.2 % in the tests). Multiples of 50/3 Hz such as 216 ⅔, 316 ⅔ or 383 ⅓ Hz work best.
-
-**Ripple control search (experimental).** Don't know your frequency? The sensors `ripple_scan_frequency` and `ripple_scan_level` listen on all frequencies known in Germany at the same time (25 after leaving out the ones too close to a harmonic of the hum, e.g. 194, 308 ⅓ or 410 Hz). Every frequency learns its own background over about 10 minutes, the first minute after a start is spent learning. When a frequency rises to at least three times its background for some seconds, `ripple_scan_frequency` shows it (in Hz) and `ripple_scan_level` its level in %; the log says `Ripple scan: tone at … Hz`. The rest of the time the level is 0 and the frequency empty. Let it run for a day and look for the moments when the level is above 0. The optional `ripple_scan_ratio` shows all the time how far the strongest frequency lies above its background (power above background ÷ background): in a house devices switching on and off often lift it above 0.5; a telegram should reach 2 and more.
-
-```yaml
-    ripple_scan_frequency:
-      name: "Ripple scan frequency"
-    ripple_scan_level:
-      name: "Ripple scan level"
-    ripple_scan_ratio:
-      name: "Ripple scan ratio"
-```
 
 ### 6. Accuracy and calibration
 
@@ -382,7 +358,6 @@ Vollständige Beispiele für jeden Chip und eines mit Bluetooth-Proxy liegen im 
 | `min_quality` | `30` | Unterhalb dieser Signalqualität (%) wird keine Frequenz gemeldet („unbekannt“ statt eines falschen Werts) |
 | `max_jump` | `0.05` | Sprungfilter in Hz. Ein Wert, der weiter springt, wird einen Messzyklus zurückgehalten und nur gemeldet, wenn der nächste Wert ihn bestätigt. `0` schaltet den Filter ab. |
 | `sample_rate` | `20000` | ADC-Abtastrate in Hz (normalerweise so lassen) |
-| `ripple_frequency` | `216.6667` | Tonfrequenz der Rundsteuerung in Hz, nur mit dem Sensor `ripple_control` (Abschnitt 5) |
 
 #### Optional: Optimierungshinweise von ESPHome
 
@@ -424,29 +399,6 @@ Optionale Diagnose-Sensoren (so wie `quality` eintragen, z. B. `adc_restarts: { 
 | `rejected_outliers` | Werte, die der Sprungfilter (`max_jump`) seit dem Start verworfen hat |
 | `measured_sample_rate` | ADC-Abtastrate, gemessen gegen den ESP-Timer, in Hz |
 | `calibration` | Verwendete Kalibrierung in ppm (fest eingetragen oder mit `calibration_ppm: auto` gelernt) |
-
-**Rundsteuersignal (experimentell).** Viele Netzbetreiber schalten Nachttarif, Wärmepumpen oder Straßenlaternen mit kurzen Tonimpulsen auf dem Netz (Tonfrequenz-Rundsteuerung, z. B. 216 ⅔ Hz). Der Draht hört sie zusammen mit dem Brummen. Der optionale Sensor `ripple_control` zeigt den Pegel dieses Tons in % des 50-Hz-Brummens, dadurch hängt er nicht davon ab, wo der Draht liegt. Der Sensor hört zusätzlich direkt neben dem Ton mit (z. B. bei 183 ⅓ und 233 ⅓ Hz) und zieht ab, was er dort hört: Rauschen von Netzteilen oder LED-Treibern auf dem Draht verteilt sich über alle Frequenzen, ein echter Ton steht nur bei seiner eigenen heraus. Jedes Update meldet den Mittelwert seit dem letzten. Die Frequenz kennt dein Netzbetreiber (oft steht sie auch auf dem Rundsteuerempfänger im Zählerschrank), eingetragen wird sie mit `ripple_frequency`. Listen der in Deutschland genutzten Frequenzen: [rundsteuerung.de](https://rundsteuerung.de/frequenzen/deutschland.html) und [Wikipedia](https://de.wikipedia.org/wiki/Liste_der_Rundsteueranlagen_in_Deutschland).
-
-```yaml
-    ripple_frequency: 216.6667
-    ripple_control:
-      name: "Rundsteuersignal"
-```
-
-Ohne Ton bleibt der Wert meist bei 0 %, mit gelegentlichen kleinen Ausschlägen (bis etwa 0,5 % bei einem verrauschten Draht). Während eines Telegramms steigt er für einige Sekunden bis Minuten. Wie hoch, hängt vom Netz und vom Abstand zum Trafo ab. Das ist eine erste Testversion: Man sieht, ob und wann Telegramme kommen, aber noch nicht, was sie bedeuten.
-
-Frequenzen, die nur wenige Hz neben einer starken Oberschwingung liegen (z. B. 168 Hz nahe 150 Hz), haben ohne Ton einen etwas höheren Grundpegel (in den Tests etwa 0,2 %). Am besten passen Vielfache von 50/3 Hz wie 216 ⅔, 316 ⅔ oder 383 ⅓ Hz.
-
-**Rundsteuer-Suchlauf (experimentell).** Du kennst deine Frequenz nicht? Die Sensoren `ripple_scan_frequency` und `ripple_scan_level` hören gleichzeitig auf allen in Deutschland bekannten Frequenzen mit (25, nachdem die zu nah an einer Oberschwingung des Brummens weggelassen wurden, z. B. 194, 308 ⅓ oder 410 Hz). Jede Frequenz lernt über etwa 10 Minuten ihren eigenen Grundpegel, die erste Minute nach dem Start ist reine Lernzeit. Steigt eine Frequenz für einige Sekunden auf mindestens das Dreifache ihres Grundpegels, zeigt `ripple_scan_frequency` sie an (in Hz) und `ripple_scan_level` ihren Pegel in %; im Log steht `Ripple scan: tone at … Hz`. Sonst ist der Pegel 0 und die Frequenz leer. Am besten einen Tag laufen lassen und nach den Momenten suchen, in denen der Pegel über 0 liegt. Der optionale Sensor `ripple_scan_ratio` zeigt ständig, wie weit die stärkste Frequenz über ihrem Grundpegel liegt (Leistung über Grundpegel ÷ Grundpegel): Im Haus heben ihn Geräte, die an- und ausgehen, oft über 0,5; ein Telegramm sollte 2 und mehr erreichen.
-
-```yaml
-    ripple_scan_frequency:
-      name: "Rundsteuer-Suchlauf Frequenz"
-    ripple_scan_level:
-      name: "Rundsteuer-Suchlauf Pegel"
-    ripple_scan_ratio:
-      name: "Rundsteuer-Suchlauf Abstand"
-```
 
 ### 6. Genauigkeit und Kalibrierung
 

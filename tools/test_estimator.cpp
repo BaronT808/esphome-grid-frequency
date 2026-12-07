@@ -5,8 +5,6 @@
 #include <random>
 #include "grid_frequency/clock_calibrator.h"
 #include "grid_frequency/jump_filter.h"
-#include "grid_frequency/ripple_detector.h"
-#include "grid_frequency/ripple_scanner.h"
 #include "grid_frequency/phase_estimator.h"
 using namespace esphome::grid_frequency;
 
@@ -172,112 +170,6 @@ int main() {
     bool ok = !c.add_sync(t, (int64_t) std::llround(1.7e15 + (s.real_s + 3600) * 1e6));  // clock set 1 h ahead
     ok &= c.syncs() == 1 && !c.valid() && c.resets() == 1;
     cal_check("clock: jump of 1 h starts over", ok, c);
-  }
-
-  // ---- ripple control detector ----
-  {
-    // ADC-like signal at 5 kHz: offset, 50 Hz hum with harmonics, noise and
-    // a 216 2/3 Hz tone of `tone` % of the hum while on.
-    auto ripple_run = [&](double fs, double mains_f, double tone, double on_s, double off_s, double ripple_f,
-                          float &peak_on, float &peak_off, double noise = 0.0) {
-      RippleDetector d;
-      d.configure(fs, 50.0, ripple_f);
-      std::mt19937 rng(5); std::normal_distribution<double> nd(0.0, noise > 0 ? noise : 1e-12);
-      const double amp = 600;
-      peak_on = peak_off = 0;
-      for (long k = 0; k < (long) (fs * 4.0); k++) {
-        const double t = k / fs;
-        const bool on = t >= on_s && t < off_s;
-        double x = 2000 + amp * std::sin(2 * M_PI * mains_f * t) + 0.3 * amp * std::sin(2 * M_PI * 3 * mains_f * t + 1) +
-                   0.15 * amp * std::sin(2 * M_PI * 5 * mains_f * t + 2) + nd(rng);
-        if (on) x += tone / 100.0 * amp * std::sin(2 * M_PI * ripple_f * t);
-        d.add(x);
-        const float l = d.last();
-        if (l >= 0 && d.window() > 0 && k % d.window() == d.window() - 1) {
-          // only judge windows that lie completely inside or outside the tone
-          const double ws = (k + 1 - (long) d.window()) / fs, we = (k + 1) / fs;
-          if (ws >= on_s && we <= off_s) { if (l > peak_on) peak_on = l; }
-          else if (we <= on_s - 0.001 || ws >= off_s + 0.001) { if (l > peak_off) peak_off = l; }
-        }
-      }
-    };
-    float on, off;
-    auto rcheck = [&](const char *name, bool ok) {
-      printf("%-38s on %6.3f %%  off %6.3f %%  %s\n", name, on, off, ok ? "OK" : "FAIL");
-      if (!ok) fails++;
-    };
-    ripple_run(5000, 50.0, 2.0, 1.0, 2.0, 50.0 * 13 / 3, on, off);
-    rcheck("ripple: 2 % tone, clean", std::fabs(on - 2.0) < 0.05 && off < 0.01);
-    ripple_run(5000, 50.0, 2.0, 1.0, 2.0, 50.0 * 13 / 3, on, off, 8.0);
-    rcheck("ripple: 2 % tone, ADC noise", std::fabs(on - 2.0) < 0.4 && off < 0.5);
-    ripple_run(5000, 50.1, 0.0, 1.0, 2.0, 50.1 * 13 / 3, on, off);
-    rcheck("ripple: no tone, grid at 50.1 Hz", on < 0.1 && off < 0.1);
-    ripple_run(5000, 49.9, 2.0, 1.0, 2.0, 50.0 * 13 / 3, on, off);
-    rcheck("ripple: tone, grid at 49.9 Hz", std::fabs(on - 2.0) < 0.1 && off < 0.1);
-    // frequencies that do not fit the window (not a multiple of 50/3 Hz)
-    for (double f : {425.0, 1050.0}) {
-      ripple_run(5000, 49.9, 2.0, 1.0, 2.0, f, on, off);
-      char name[48]; snprintf(name, sizeof name, "ripple: %.0f Hz tone, grid at 49.9 Hz", f);
-      rcheck(name, on > 1.8 && on < 2.2 && off < 0.1);
-    }
-    // close to a strong harmonic (150 Hz at 30 %): higher floor, documented in the README
-    ripple_run(5000, 49.9, 2.0, 1.0, 2.0, 168.0, on, off);
-    rcheck("ripple: 168 Hz tone, near 150 Hz harmonic", on > 1.8 && on < 2.4 && off < 0.3);
-    {
-      // broadband noise like on a real wire (about 0.5 % per window without
-      // a tone): 3 s averages with and without a 1.5 % tone
-      RippleDetector n; n.configure(5000, 50.0, 50.0 * 13 / 3);
-      std::mt19937 rng(9); std::normal_distribution<double> nd(0.0, 60.0);
-      float worst_off = 0, min_on = 100;
-      for (int blk = 0; blk < 20; blk++) {
-        const bool on = blk >= 10;
-        for (long k = 0; k < 15000; k++) {
-          const double t = (blk * 15000 + k) / 5000.0;
-          double x = 2000 + 600 * std::sin(2 * M_PI * 49.95 * t) + 180 * std::sin(2 * M_PI * 3 * 49.95 * t) + nd(rng);
-          if (on) x += 9.0 * std::sin(2 * M_PI * 50.0 * 13 / 3 * t);
-          n.add(x);
-        }
-        const float l = n.take_level();
-        if (blk == 0) continue;  // offset filter settling
-        if (on) min_on = std::min(min_on, l); else worst_off = std::max(worst_off, l);
-      }
-      on = min_on; off = worst_off;
-      rcheck("ripple: 1.5 % tone in wire noise, 3 s", on > 1.0 && on < 2.0 && off < 0.8);
-      printf("%-38s %d, %.2f / %.2f Hz\n", "ripple: noise references", n.refs(), n.ref_frequency(0), n.ref_frequency(1));
-    }
-    {
-      // scanner: wire-like noise and harmonics, a 2 % telegram at 316 2/3 Hz
-      // (1 s on, 1 s off) after 90 s of quiet
-      RippleScanner sc;
-      sc.configure(5000, 50, RIPPLE_SCAN_DEFAULT, RIPPLE_SCAN_DEFAULT_COUNT);
-      std::mt19937 rng(11); std::normal_distribution<double> nd(0.0, 60.0);
-      const double fg = 49.97, tone = 950.0 / 3;
-      float quiet_max = 0, tele_min = 100; int tele_right = 0, tele_n = 0; bool warm = false;
-      for (int blk = 0; blk < 50; blk++) {  // 3 s per block
-        const bool tele = blk >= 30 && blk < 40;
-        for (long k = 0; k < 15000; k++) {
-          const double t = (blk * 15000 + k) / 5000.0;
-          double x = 2000 + 600 * std::sin(2 * M_PI * fg * t) + 180 * std::sin(2 * M_PI * 3 * fg * t + 1) +
-                     90 * std::sin(2 * M_PI * 5 * fg * t + 2) + 30 * std::sin(2 * M_PI * 7 * fg * t) + nd(rng);
-          if (tele && std::fmod(t, 2.0) < 1.0) x += 12.0 * std::sin(2 * M_PI * tone * t);
-          sc.add(x);
-        }
-        float f, l, r;
-        if (!sc.take(f, l, r)) continue;
-        warm = true;
-        if (tele && blk >= 32) { tele_n++; if (std::fabs(f - tone) < 1) tele_right++; tele_min = std::min(tele_min, l); }
-        else if (blk < 30 || blk >= 44) quiet_max = std::max(quiet_max, l);
-      }
-      const bool ok = warm && tele_right == tele_n && tele_n > 0 && tele_min > 0.9f && quiet_max == 0.0f;
-      printf("%-38s %d freqs, telegram %d/%d at 316.67 Hz, min %.2f %%, quiet max %.2f %%  %s\n",
-             "ripple scan: find a telegram", sc.count(), tele_right, tele_n, tele_min, quiet_max, ok ? "OK" : "FAIL");
-      if (!ok) fails++;
-    }
-    RippleDetector d; d.configure(5000, 50, 216.6667);
-    for (int i = 0; i < 900; i++) d.add(2000 + 600 * std::sin(2 * M_PI * 50 * i / 5000.0));
-    bool ok = d.take_level() >= 0 && d.take_level() < 0;  // average starts over after reading
-    printf("%-38s %s\n", "ripple: level resets after reading", ok ? "OK" : "FAIL");
-    if (!ok) fails++;
   }
 
   printf(fails ? "\n%d FAILED\n" : "\nall passed\n", fails);

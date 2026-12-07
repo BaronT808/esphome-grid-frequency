@@ -80,15 +80,6 @@ void GridFrequencyComponent::setup() {
     this->decimation_ = 1;
   this->estimator_.configure(static_cast<double>(this->sample_rate_) / this->decimation_, this->nominal_,
                              (1 << SOC_ADC_DIGI_MAX_BITWIDTH) - 1);
-  if (this->ripple_scan_frequency_sensor_ != nullptr || this->ripple_scan_level_sensor_ != nullptr ||
-      this->ripple_scan_ratio_sensor_ != nullptr) {
-    this->ripple_scanner_ = new RippleScanner();  // NOLINT
-    this->ripple_scanner_->configure(static_cast<float>(this->sample_rate_) / this->decimation_, this->nominal_,
-                                     RIPPLE_SCAN_DEFAULT, RIPPLE_SCAN_DEFAULT_COUNT);
-  }
-  if (this->ripple_control_sensor_ != nullptr)
-    this->ripple_.configure(static_cast<double>(this->sample_rate_) / this->decimation_, this->nominal_,
-                            this->ripple_frequency_);
 
   if (!this->start_adc_()) {
     this->mark_failed();
@@ -163,7 +154,6 @@ void GridFrequencyComponent::restart_adc_() {
   s_overflow = false;
   // the measurement starts over: new phase history and rate measurement
   this->estimator_.reset();
-  this->ripple_.reset();
   this->jump_filter_.reset();
   this->dec_count_ = this->dec_sum_ = 0;
   this->base_set_ = false;
@@ -194,7 +184,6 @@ void GridFrequencyComponent::read_samples_() {
     this->overflows_++;
     ESP_LOGW(TAG, "ADC buffer overflow, restarting the measurement");
     this->estimator_.reset();
-    this->ripple_.reset();
     this->jump_filter_.reset();
     this->dec_count_ = this->dec_sum_ = 0;
     this->base_set_ = false;
@@ -217,12 +206,7 @@ void GridFrequencyComponent::read_samples_() {
       this->raw_count_++;
       this->dec_sum_ += data;
       if (++this->dec_count_ == this->decimation_) {
-        const double v = static_cast<double>(this->dec_sum_) / this->decimation_;
-        this->estimator_.add(v);
-        if (this->ripple_control_sensor_ != nullptr)
-          this->ripple_.add(v);
-        if (this->ripple_scanner_ != nullptr)
-          this->ripple_scanner_->add(v);
+        this->estimator_.add(static_cast<double>(this->dec_sum_) / this->decimation_);
         this->dec_sum_ = 0;
         this->dec_count_ = 0;
       }
@@ -276,24 +260,6 @@ void GridFrequencyComponent::update() {
     this->signal_level_sensor_->publish_state(r.points > 0 ? level : NAN);
   if (this->quality_sensor_ != nullptr)
     this->quality_sensor_->publish_state(r.points > 0 ? r.quality * 100.0f : NAN);
-  if (this->ripple_control_sensor_ != nullptr) {
-    // ripple level averaged since the last update, noise taken off
-    const float ripple = this->ripple_.take_level();
-    if (ripple >= 0)
-      this->ripple_control_sensor_->publish_state(ripple);
-  }
-  float scan_f, scan_l, scan_r;
-  if (this->ripple_scanner_ != nullptr && this->ripple_scanner_->take(scan_f, scan_l, scan_r)) {
-    if (this->ripple_scan_ratio_sensor_ != nullptr)
-      this->ripple_scan_ratio_sensor_->publish_state(scan_r);
-    if (this->ripple_scan_frequency_sensor_ != nullptr)
-      this->ripple_scan_frequency_sensor_->publish_state(scan_l > 0 ? scan_f : NAN);
-    if (this->ripple_scan_level_sensor_ != nullptr)
-      this->ripple_scan_level_sensor_->publish_state(scan_l);
-    if (scan_l > 0 && !this->ripple_scan_hit_)
-      ESP_LOGI(TAG, "Ripple scan: tone at %.2f Hz, %.2f %%", scan_f, scan_l);
-    this->ripple_scan_hit_ = scan_l > 0;
-  }
 
   if (this->frequency_sensor_ == nullptr)
     return;
@@ -407,25 +373,6 @@ void GridFrequencyComponent::dump_config() {
   LOG_SENSOR("  ", "Rejected outliers", this->rejected_outliers_sensor_);
   LOG_SENSOR("  ", "Measured sample rate", this->measured_sample_rate_sensor_);
   LOG_SENSOR("  ", "Calibration", this->calibration_sensor_);
-  if (this->ripple_control_sensor_ != nullptr)
-    ESP_LOGCONFIG(TAG, "  Ripple control: %.3f Hz, window %u samples (experimental)", this->ripple_frequency_,
-                  (unsigned) this->ripple_.window());
-  for (int i = 0; this->ripple_control_sensor_ != nullptr && i < this->ripple_.refs(); i++)
-    ESP_LOGCONFIG(TAG, "    noise reference: %.3f Hz", this->ripple_.ref_frequency(i));
-  LOG_SENSOR("  ", "Ripple control", this->ripple_control_sensor_);
-  if (this->ripple_scanner_ != nullptr) {
-    ESP_LOGCONFIG(TAG, "  Ripple scan (experimental): %d frequencies", this->ripple_scanner_->count());
-    for (int i = 0; i < this->ripple_scanner_->count(); i += 8) {
-      char line[96];
-      int pos = 0;
-      for (int j = i; j < i + 8 && j < this->ripple_scanner_->count(); j++)
-        pos += snprintf(line + pos, sizeof(line) - pos, "%.2f ", this->ripple_scanner_->frequency(j));
-      ESP_LOGCONFIG(TAG, "    %s", line);
-    }
-  }
-  LOG_SENSOR("  ", "Ripple scan frequency", this->ripple_scan_frequency_sensor_);
-  LOG_SENSOR("  ", "Ripple scan level", this->ripple_scan_level_sensor_);
-  LOG_SENSOR("  ", "Ripple scan ratio", this->ripple_scan_ratio_sensor_);
   if (this->is_failed())
     ESP_LOGE(TAG, "  Setup failed, see the log above");
 }

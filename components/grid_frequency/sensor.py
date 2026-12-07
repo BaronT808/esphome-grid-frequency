@@ -55,11 +55,6 @@ CONF_BUFFER_OVERFLOWS = "buffer_overflows"
 CONF_REJECTED_OUTLIERS = "rejected_outliers"
 CONF_MEASURED_SAMPLE_RATE = "measured_sample_rate"
 CONF_CALIBRATION = "calibration"
-CONF_RIPPLE_CONTROL = "ripple_control"
-CONF_RIPPLE_FREQUENCY = "ripple_frequency"
-CONF_RIPPLE_SCAN_FREQUENCY = "ripple_scan_frequency"
-CONF_RIPPLE_SCAN_LEVEL = "ripple_scan_level"
-CONF_RIPPLE_SCAN_RATIO = "ripple_scan_ratio"
 CALIBRATION_AUTO = "auto"
 UNIT_PPM = "ppm"
 
@@ -115,10 +110,6 @@ CONFIG_SCHEMA = cv.Schema(
         ),
         # Hz; 0 turns the jump filter off
         cv.Optional(CONF_MAX_JUMP, default=0.05): cv.float_range(min=0.0, max=5.0),
-        # ripple control tone (Tonfrequenz-Rundsteuerung), experimental
-        cv.Optional(CONF_RIPPLE_FREQUENCY, default=216.6667): cv.float_range(
-            min=100.0, max=1500.0
-        ),
         cv.Optional(CONF_FREQUENCY): sensor.sensor_schema(
             unit_of_measurement=UNIT_HERTZ,
             accuracy_decimals=4,
@@ -166,33 +157,6 @@ CONFIG_SCHEMA = cv.Schema(
             state_class=STATE_CLASS_MEASUREMENT,
             entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
             icon="mdi:tune-vertical",
-        ),
-        # level of the ripple control tone in % of the mains hum, experimental
-        cv.Optional(CONF_RIPPLE_CONTROL): sensor.sensor_schema(
-            unit_of_measurement=UNIT_PERCENT,
-            accuracy_decimals=3,
-            state_class=STATE_CLASS_MEASUREMENT,
-            icon="mdi:sine-wave",
-        ),
-        # search all known ripple control frequencies, experimental:
-        # the frequency that stands out and its level
-        cv.Optional(CONF_RIPPLE_SCAN_FREQUENCY): sensor.sensor_schema(
-            unit_of_measurement=UNIT_HERTZ,
-            accuracy_decimals=2,
-            state_class=STATE_CLASS_MEASUREMENT,
-            icon="mdi:radar",
-        ),
-        cv.Optional(CONF_RIPPLE_SCAN_LEVEL): sensor.sensor_schema(
-            unit_of_measurement=UNIT_PERCENT,
-            accuracy_decimals=3,
-            state_class=STATE_CLASS_MEASUREMENT,
-            icon="mdi:radar",
-        ),
-        # how far the strongest frequency lies above its own background
-        cv.Optional(CONF_RIPPLE_SCAN_RATIO): sensor.sensor_schema(
-            accuracy_decimals=2,
-            state_class=STATE_CLASS_MEASUREMENT,
-            icon="mdi:radar",
         ),
         # ADC sample rate measured against the ESP timer (crystal)
         cv.Optional(CONF_MEASURED_SAMPLE_RATE): sensor.sensor_schema(
@@ -282,12 +246,3 @@ async def to_code(config):
         cg.add(var.set_measured_sample_rate_sensor(await sensor.new_sensor(conf)))
     if conf := config.get(CONF_CALIBRATION):
         cg.add(var.set_calibration_sensor(await sensor.new_sensor(conf)))
-    cg.add(var.set_ripple_frequency(config[CONF_RIPPLE_FREQUENCY]))
-    if conf := config.get(CONF_RIPPLE_CONTROL):
-        cg.add(var.set_ripple_control_sensor(await sensor.new_sensor(conf)))
-    if conf := config.get(CONF_RIPPLE_SCAN_FREQUENCY):
-        cg.add(var.set_ripple_scan_frequency_sensor(await sensor.new_sensor(conf)))
-    if conf := config.get(CONF_RIPPLE_SCAN_LEVEL):
-        cg.add(var.set_ripple_scan_level_sensor(await sensor.new_sensor(conf)))
-    if conf := config.get(CONF_RIPPLE_SCAN_RATIO):
-        cg.add(var.set_ripple_scan_ratio_sensor(await sensor.new_sensor(conf)))
