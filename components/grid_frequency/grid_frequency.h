@@ -10,6 +10,7 @@
 #include "esphome/components/time/real_time_clock.h"
 #endif
 #include "clock_calibrator.h"
+#include "grid_time.h"
 #include "jump_filter.h"
 #include "phase_estimator.h"
 
@@ -36,6 +37,8 @@ class GridFrequencyComponent : public PollingComponent {
   void set_rejected_outliers_sensor(sensor::Sensor *s) { this->rejected_outliers_sensor_ = s; }
   void set_measured_sample_rate_sensor(sensor::Sensor *s) { this->measured_sample_rate_sensor_ = s; }
   void set_calibration_sensor(sensor::Sensor *s) { this->calibration_sensor_ = s; }
+  void set_grid_time_deviation_sensor(sensor::Sensor *s) { this->grid_time_deviation_sensor_ = s; }
+  void set_rocof_sensor(sensor::Sensor *s) { this->rocof_sensor_ = s; }
 #ifdef USE_GRID_FREQUENCY_AUTO_CALIBRATION
   void set_auto_calibration(time::RealTimeClock *clock) { this->clock_ = clock; }
 #endif
@@ -55,6 +58,8 @@ class GridFrequencyComponent : public PollingComponent {
   void refine_sample_rate_();
   void publish_diagnostics_();
   void on_time_sync_();
+  void publish_frequency_(float value);
+  void publish_grid_time_(bool fresh);
   static void publish_counter_(sensor::Sensor *s, uint32_t value);
 
   int gpio_{-1};
@@ -72,6 +77,8 @@ class GridFrequencyComponent : public PollingComponent {
   sensor::Sensor *rejected_outliers_sensor_{nullptr};
   sensor::Sensor *measured_sample_rate_sensor_{nullptr};
   sensor::Sensor *calibration_sensor_{nullptr};
+  sensor::Sensor *grid_time_deviation_sensor_{nullptr};
+  sensor::Sensor *rocof_sensor_{nullptr};
 
   // calibration_ppm: auto
 #ifdef USE_GRID_FREQUENCY_AUTO_CALIBRATION
@@ -88,6 +95,7 @@ class GridFrequencyComponent : public PollingComponent {
 
   PhaseEstimator estimator_;
   JumpFilter jump_filter_;
+  GridTime grid_time_;
   uint32_t decimation_{4};
   uint32_t dec_count_{0};
   uint32_t dec_sum_{0};

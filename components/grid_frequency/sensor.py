@@ -34,6 +34,7 @@ from esphome.const import (
     STATE_CLASS_MEASUREMENT,
     STATE_CLASS_TOTAL_INCREASING,
     UNIT_HERTZ,
+    UNIT_SECOND,
     UNIT_PERCENT,
 )
 
@@ -55,6 +56,9 @@ CONF_BUFFER_OVERFLOWS = "buffer_overflows"
 CONF_REJECTED_OUTLIERS = "rejected_outliers"
 CONF_MEASURED_SAMPLE_RATE = "measured_sample_rate"
 CONF_CALIBRATION = "calibration"
+CONF_GRID_TIME_DEVIATION = "grid_time_deviation"
+CONF_ROCOF = "rocof"
+UNIT_MHZ_PER_S = "mHz/s"
 CALIBRATION_AUTO = "auto"
 UNIT_PPM = "ppm"
 
@@ -149,6 +153,20 @@ CONFIG_SCHEMA = cv.Schema(
             state_class=STATE_CLASS_TOTAL_INCREASING,
             entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
             icon="mdi:filter-remove-outline",
+        ),
+        # how far a grid-driven clock is ahead (+) or behind (-), since start
+        cv.Optional(CONF_GRID_TIME_DEVIATION): sensor.sensor_schema(
+            unit_of_measurement=UNIT_SECOND,
+            accuracy_decimals=3,
+            state_class=STATE_CLASS_MEASUREMENT,
+            icon="mdi:clock-alert-outline",
+        ),
+        # rate of change of frequency between two consecutive values
+        cv.Optional(CONF_ROCOF): sensor.sensor_schema(
+            unit_of_measurement=UNIT_MHZ_PER_S,
+            accuracy_decimals=2,
+            state_class=STATE_CLASS_MEASUREMENT,
+            icon="mdi:chart-line-variant",
         ),
         # calibration in use (fixed or learned)
         cv.Optional(CONF_CALIBRATION): sensor.sensor_schema(
@@ -246,3 +264,7 @@ async def to_code(config):
         cg.add(var.set_measured_sample_rate_sensor(await sensor.new_sensor(conf)))
     if conf := config.get(CONF_CALIBRATION):
         cg.add(var.set_calibration_sensor(await sensor.new_sensor(conf)))
+    if conf := config.get(CONF_GRID_TIME_DEVIATION):
+        cg.add(var.set_grid_time_deviation_sensor(await sensor.new_sensor(conf)))
+    if conf := config.get(CONF_ROCOF):
+        cg.add(var.set_rocof_sensor(await sensor.new_sensor(conf)))

@@ -52,3 +52,8 @@ sensor:
       name: "Grid frequency measured sample rate"
     calibration:
       name: "Grid frequency calibration"
+    # Optional grid sensors (experimental), see README section 5
+    grid_time_deviation:
+      name: "Grid time deviation"
+    rocof:
+      name: "Grid frequency RoCoF"
