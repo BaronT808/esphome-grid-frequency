@@ -200,6 +200,18 @@ sensor:
 - It does not use a grid reference. The measurement stays independent, which is the point when you compare
   it with other sources.
 
+#### Comparison with the reference
+
+On 7 Dec 2026 the grid frequency was unusually low in the afternoon (down to 49.891 Hz). Two boards
+(ESP32 with `auto`, ESP32-S3 with a fixed 31 ppm) were compared with the
+[Grid Frequency Monitor](https://github.com/BaronT808/ha-grid-frequency-monitor) integration (Energy-Charts):
+
+![ESP32 and ESP32-S3 compared with the reference](assets/comparison-2026-12-07-en.png)
+
+- 1-minute average: at most 6 mHz difference from the reference, on average 0.0 mHz.
+- The two ESPs differ from each other by about 1 mHz.
+- The reference is about 7 s behind the ESPs (delay of the online source).
+
 #### Step by step: finding `calibration_ppm` yourself
 
 If you do not want to use `auto` (e.g. no internet access) or want to check it, you can measure it yourself.
@@ -456,6 +468,18 @@ sensor:
 - Stellt jemand die Uhr (Sprung von mehr als 10 s), beginnt das Lernen von vorn.
 - Es wird keine Netzreferenz verwendet. Die Messung bleibt unabhängig, und genau darauf kommt es beim Vergleich
   mit anderen Quellen an.
+
+#### Vergleich mit der Referenz
+
+Am 7.12.2026 lag die Netzfrequenz nachmittags ungewöhnlich tief (bis 49,891 Hz). Zwei Boards
+(ESP32 mit `auto`, ESP32-S3 mit festen 31 ppm) wurden mit der Integration
+[Grid Frequency Monitor](https://github.com/BaronT808/ha-grid-frequency-monitor) (Energy-Charts) verglichen:
+
+![ESP32 und ESP32-S3 im Vergleich zur Referenz](assets/comparison-2026-12-07-de.png)
+
+- Im 1-Minuten-Mittel höchstens 6 mHz Abweichung zur Referenz, im Schnitt 0,0 mHz.
+- Die beiden ESPs liegen untereinander etwa 1 mHz auseinander.
+- Die Referenz hängt etwa 7 s hinter den ESPs (Verzögerung der Online-Quelle).
 
 #### Schritt für Schritt: `calibration_ppm` selbst bestimmen
 
