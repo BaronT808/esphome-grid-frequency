@@ -156,10 +156,18 @@ Optional grid sensors (experimental, on `dev`):
 
 | Sensor | Meaning |
 |---|---|
-| `grid_time_deviation` | How far a clock driven by the grid is ahead (+) or behind (−) of real time, in s. It adds up the frequency deviation since the ESP started, so it starts at 0 after each restart. Gaps up to 30 s are bridged; longer gaps count as exactly 50 Hz. |
+| `grid_time_deviation` | How far a clock driven by the grid is ahead (+) or behind (−) of real time, in s. It adds up the frequency deviation and is stored every 10 minutes and before every planned restart (update), so it carries on after a restart. Time without measurement (gaps over 30 s, restarts, power cuts) counts as exactly 50 Hz. |
 | `rocof` | Rate of change of frequency between two consecutive values, in mHz/s. Normal operation stays within a few mHz/s; large disturbances reach 100 mHz/s and more. |
 
 The grid time deviation is only as good as the calibration: an error of 1 ppm (0.05 mHz) adds about 0.09 s per day. With `calibration_ppm: auto` it is good for trends over hours and days, not as an exact copy of the official value.
+
+To start the grid time over at 0, add a button:
+
+```yaml
+button:
+  - platform: grid_frequency
+    name: "Reset grid time"
+```
 
 ### 6. Accuracy and calibration
 
@@ -425,10 +433,18 @@ Optionale Netz-Sensoren (experimentell, auf `dev`):
 
 | Sensor | Bedeutung |
 |---|---|
-| `grid_time_deviation` | Wie weit eine vom Netz angetriebene Uhr gegenüber der echten Zeit vor- (+) oder nachgeht (−), in s. Summiert die Frequenzabweichung seit dem Start des ESP auf, beginnt also nach jedem Neustart bei 0. Lücken bis 30 s werden überbrückt, längere zählen als genau 50 Hz. |
+| `grid_time_deviation` | Wie weit eine vom Netz angetriebene Uhr gegenüber der echten Zeit vor- (+) oder nachgeht (−), in s. Summiert die Frequenzabweichung auf und wird alle 10 Minuten und vor jedem geplanten Neustart (Update) gespeichert, zählt also nach einem Neustart weiter. Zeit ohne Messung (Lücken über 30 s, Neustart, Stromausfall) zählt als genau 50 Hz. |
 | `rocof` | Änderungsrate der Frequenz zwischen zwei aufeinanderfolgenden Werten, in mHz/s. Im Normalbetrieb wenige mHz/s, bei großen Störungen 100 mHz/s und mehr. |
 
 Die Netzzeit-Abweichung ist nur so gut wie die Kalibrierung: 1 ppm Fehler (0,05 mHz) ergibt etwa 0,09 s pro Tag. Mit `calibration_ppm: auto` taugt sie für Verläufe über Stunden und Tage, nicht als exakte Kopie des offiziellen Werts.
+
+Zum Zurücksetzen der Netzzeit auf 0 gibt es einen Knopf:
+
+```yaml
+button:
+  - platform: grid_frequency
+    name: "Netzzeit zurücksetzen"
+```
 
 ### 6. Genauigkeit und Kalibrierung
 

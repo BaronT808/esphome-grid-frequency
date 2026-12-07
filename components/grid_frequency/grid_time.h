@@ -46,6 +46,15 @@ class GridTime {
     this->has_last_ = true;
   }
 
+  // Continue from a value stored before a restart. The time without
+  // measurement counts as nominal.
+  void restore(double deviation) { this->deviation_ = deviation; }
+  // Start over at 0 (button "reset grid time").
+  void reset_deviation() {
+    this->deviation_ = 0.0;
+    this->covered_ = 0.0;
+  }
+
   double deviation() const { return this->deviation_; }  // s
   double rocof() const { return this->rocof_; }          // mHz/s, NAN if unknown
   double covered() const { return this->covered_; }      // s of measured time

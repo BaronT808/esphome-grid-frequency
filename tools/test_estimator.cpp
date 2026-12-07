@@ -202,6 +202,18 @@ int main() {
   }
   {
     GridTime g;
+    g.restore(-12.5);  // stored before a restart
+    g.add(0, 50.01); g.add(3, 50.01);
+    bool ok = std::fabs(g.deviation() - (-12.5 + 0.0006)) < 1e-9;
+    g.reset_deviation();
+    ok &= g.deviation() == 0.0;
+    g.add(6, 50.01);
+    ok &= std::fabs(g.deviation() - 0.0006) < 1e-9;
+    printf("%-38s %s\n", "grid time: restore and reset", ok ? "OK" : "FAIL");
+    if (!ok) fails++;
+  }
+  {
+    GridTime g;
     bool ok = std::isnan(g.rocof());
     g.add(0, 50.000);
     ok &= std::isnan(g.rocof());

@@ -43,6 +43,9 @@ class GridFrequencyComponent : public PollingComponent {
   void set_auto_calibration(time::RealTimeClock *clock) { this->clock_ = clock; }
 #endif
 
+  // Set the grid time deviation back to 0 (button).
+  void reset_grid_time();
+
   void setup() override;
   void loop() override;
   void update() override;
@@ -60,6 +63,7 @@ class GridFrequencyComponent : public PollingComponent {
   void on_time_sync_();
   void publish_frequency_(float value);
   void publish_grid_time_(bool fresh);
+  void save_grid_time_();
   static void publish_counter_(sensor::Sensor *s, uint32_t value);
 
   int gpio_{-1};
@@ -96,6 +100,9 @@ class GridFrequencyComponent : public PollingComponent {
   PhaseEstimator estimator_;
   JumpFilter jump_filter_;
   GridTime grid_time_;
+  // grid time deviation kept across restarts
+  ESPPreferenceObject grid_time_pref_;
+  int64_t grid_time_saved_us_{0};
   uint32_t decimation_{4};
   uint32_t dec_count_{0};
   uint32_t dec_sum_{0};

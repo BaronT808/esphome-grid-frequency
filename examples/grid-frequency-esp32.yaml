@@ -57,3 +57,8 @@ sensor:
       name: "Grid time deviation"
     rocof:
       name: "Grid frequency RoCoF"
+
+# Optional: set the grid time deviation back to 0
+button:
+  - platform: grid_frequency
+    name: "Reset grid time"
