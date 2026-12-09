@@ -33,7 +33,7 @@ by **Bertrik Sikken / revspace** – see section 8.
 
 | Part | Notes |
 |---|---|
-| ESP32, ESP32-C3 or ESP32-S3 | e.g. Luatos CORE-ESP32-C3 or any ESP32 DevKit |
+| ESP32, ESP32-C3 or ESP32-S3 | e.g. Luatos CORE-ESP32-C3, ESP32-C3 Super Mini (see `examples/grid-frequency-esp32c3-supermini.yaml`) or any ESP32 DevKit |
 | About 20 cm insulated wire | e.g. a Dupont jumper wire; thickness does not matter |
 | USB power supply | a normal phone charger **in a wall socket** – not a power bank (see below) |
 | ESPHome | e.g. the ESPHome Device Builder app in Home Assistant |
@@ -307,7 +307,7 @@ von **Bertrik Sikken / revspace** – siehe Abschnitt 8.
 
 | Teil | Hinweis |
 |---|---|
-| ESP32, ESP32-C3 oder ESP32-S3 | z. B. Luatos CORE-ESP32-C3 oder ein beliebiges ESP32-DevKit |
+| ESP32, ESP32-C3 oder ESP32-S3 | z. B. Luatos CORE-ESP32-C3, ESP32-C3 Super Mini (siehe `examples/grid-frequency-esp32c3-supermini.yaml`) oder ein beliebiges ESP32-DevKit |
 | Etwa 20 cm isolierter Draht | z. B. ein Dupont-Steckkabel; die Dicke ist egal |
 | USB-Netzteil | ein normales Handy-Ladegerät **in der Steckdose** – keine Powerbank (siehe unten) |
 | ESPHome | z. B. die App ESPHome Device Builder in Home Assistant |
