@@ -58,6 +58,10 @@ sensor:
       name: "Signal quality"
     calibration:
       name: "Calibration"
+    grid_time_deviation:
+      name: "Grid time deviation"
+    rocof:
+      name: "RoCoF"
 
   - platform: wifi_signal
     name: "Wi-Fi signal"
@@ -67,3 +71,7 @@ sensor:
   - platform: uptime
     name: "Uptime"
     entity_category: diagnostic
+
+button:
+  - platform: grid_frequency
+    name: "Reset grid time"

@@ -152,7 +152,7 @@ Optional diagnostic sensors (add them like `quality`, e.g. `adc_restarts: { name
 | `measured_sample_rate` | ADC sample rate measured against the ESP timer, in Hz |
 | `calibration` | Calibration in use, in ppm (fixed or learned with `calibration_ppm: auto`) |
 
-Optional grid sensors (experimental, on `dev`):
+Optional grid sensors:
 
 | Sensor | Meaning |
 |---|---|
@@ -429,7 +429,7 @@ Optionale Diagnose-Sensoren (so wie `quality` eintragen, z. B. `adc_restarts: { 
 | `measured_sample_rate` | ADC-Abtastrate, gemessen gegen den ESP-Timer, in Hz |
 | `calibration` | Verwendete Kalibrierung in ppm (fest eingetragen oder mit `calibration_ppm: auto` gelernt) |
 
-Optionale Netz-Sensoren (experimentell, auf `dev`):
+Optionale Netz-Sensoren:
 
 | Sensor | Bedeutung |
 |---|---|
