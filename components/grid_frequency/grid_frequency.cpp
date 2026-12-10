@@ -39,6 +39,9 @@ static constexpr int64_t CAL_SAVE_INTERVAL_US = 6LL * 3600 * 1000 * 1000;
 static constexpr float CAL_SAVE_MIN_CHANGE_PPM = 0.2f;
 // Time before this is not a synced clock (1 Jan 2020).
 static constexpr time_t VALID_EPOCH = 1577836800;
+// Store the grid time deviation this often (flash wear: NVS spreads the
+// writes, ~150 a day) and on every planned restart.
+static constexpr int64_t GRID_TIME_SAVE_INTERVAL_US = 10LL * 60 * 1000 * 1000;
 // Retry interval when the ADC could not be started again.
 static constexpr int64_t RETRY_US = 5LL * 1000 * 1000;
 
@@ -78,6 +81,17 @@ void GridFrequencyComponent::setup() {
   this->decimation_ = this->sample_rate_ / ESTIMATOR_RATE;
   if (this->decimation_ < 1)
     this->decimation_ = 1;
+  this->grid_time_.set_nominal(this->nominal_);
+  if (this->grid_time_deviation_sensor_ != nullptr) {
+    this->grid_time_pref_ =
+        global_preferences->make_preference<double>(fnv1_hash("grid_frequency_grid_time") ^ this->gpio_);
+    double stored;
+    // more than a day off would be a broken value
+    if (this->grid_time_pref_.load(&stored) && std::isfinite(stored) && std::fabs(stored) < 86400.0) {
+      this->grid_time_.restore(stored);
+      ESP_LOGI(TAG, "Grid time deviation: continuing at %+.3f s", stored);
+    }
+  }
   this->estimator_.configure(static_cast<double>(this->sample_rate_) / this->decimation_, this->nominal_,
                              (1 << SOC_ADC_DIGI_MAX_BITWIDTH) - 1);
 
@@ -261,30 +275,66 @@ void GridFrequencyComponent::update() {
   if (this->quality_sensor_ != nullptr)
     this->quality_sensor_->publish_state(r.points > 0 ? r.quality * 100.0f : NAN);
 
-  if (this->frequency_sensor_ == nullptr)
+  if (this->frequency_sensor_ == nullptr && this->grid_time_deviation_sensor_ == nullptr &&
+      this->rocof_sensor_ == nullptr)
     return;
   const double span = this->base_set_ ? (this->last_read_us_ - this->base_us_) / 1e6 : 0.0;
   if (!r.valid || span < MIN_RATE_SPAN_S || level < this->min_signal_level_ ||
       r.quality * 100.0f < this->min_quality_) {
-    this->frequency_sensor_->publish_state(NAN);
+    this->publish_frequency_(NAN);
     this->jump_filter_.reset();
+    this->publish_grid_time_(false);
     return;
   }
   const double frequency = r.frequency * (1.0 + this->calibration_ppm_ * 1e-6);
   const JumpFilter::Output out = this->jump_filter_.feed(frequency);
   switch (out.action) {
     case JumpFilter::Action::PUBLISH:
-      this->frequency_sensor_->publish_state(out.value);
+      this->publish_frequency_(out.value);
+      this->grid_time_.add(esp_timer_get_time() / 1e6, out.value);
+      this->publish_grid_time_(true);
       break;
     case JumpFilter::Action::HOLD:
       ESP_LOGD(TAG, "Jump to %.4f Hz held back until the next value confirms it", frequency);
       break;
     case JumpFilter::Action::CLEAR:
-      this->frequency_sensor_->publish_state(NAN);
+      this->publish_frequency_(NAN);
+      this->publish_grid_time_(false);
       break;
   }
   ESP_LOGV(TAG, "f=%.4f Hz level=%.1f%% quality=%.0f%% residual=%.3f rad rate=%.2f Hz", frequency, level,
            r.quality * 100.0f, r.residual, this->measured_rate_);
+}
+
+void GridFrequencyComponent::publish_frequency_(float value) {
+  if (this->frequency_sensor_ != nullptr)
+    this->frequency_sensor_->publish_state(value);
+}
+
+void GridFrequencyComponent::save_grid_time_() {
+  if (this->grid_time_deviation_sensor_ == nullptr)
+    return;
+  const double value = this->grid_time_.deviation();
+  this->grid_time_pref_.save(&value);
+  this->grid_time_saved_us_ = esp_timer_get_time();
+}
+
+void GridFrequencyComponent::reset_grid_time() {
+  this->grid_time_.reset_deviation();
+  this->save_grid_time_();
+  global_preferences->sync();
+  if (this->grid_time_deviation_sensor_ != nullptr)
+    this->grid_time_deviation_sensor_->publish_state(0.0f);
+  ESP_LOGI(TAG, "Grid time deviation reset to 0");
+}
+
+void GridFrequencyComponent::publish_grid_time_(bool fresh) {
+  if (fresh && esp_timer_get_time() - this->grid_time_saved_us_ >= GRID_TIME_SAVE_INTERVAL_US)
+    this->save_grid_time_();
+  if (this->grid_time_deviation_sensor_ != nullptr)
+    this->grid_time_deviation_sensor_->publish_state(this->grid_time_.deviation());
+  if (this->rocof_sensor_ != nullptr)
+    this->rocof_sensor_->publish_state(fresh ? this->grid_time_.rocof() : NAN);
 }
 
 void GridFrequencyComponent::on_time_sync_() {
@@ -331,7 +381,12 @@ void GridFrequencyComponent::publish_diagnostics_() {
     this->measured_sample_rate_sensor_->publish_state(this->measured_rate_);
 }
 
-void GridFrequencyComponent::on_shutdown() { this->stop_adc_(); }
+void GridFrequencyComponent::on_shutdown() {
+  // planned restart (update, reboot button): keep the grid time up to date
+  this->save_grid_time_();
+  global_preferences->sync();
+  this->stop_adc_();
+}
 
 void GridFrequencyComponent::dump_config() {
   ESP_LOGCONFIG(TAG, "Grid frequency:");
@@ -373,6 +428,8 @@ void GridFrequencyComponent::dump_config() {
   LOG_SENSOR("  ", "Rejected outliers", this->rejected_outliers_sensor_);
   LOG_SENSOR("  ", "Measured sample rate", this->measured_sample_rate_sensor_);
   LOG_SENSOR("  ", "Calibration", this->calibration_sensor_);
+  LOG_SENSOR("  ", "Grid time deviation", this->grid_time_deviation_sensor_);
+  LOG_SENSOR("  ", "RoCoF", this->rocof_sensor_);
   if (this->is_failed())
     ESP_LOGE(TAG, "  Setup failed, see the log above");
 }

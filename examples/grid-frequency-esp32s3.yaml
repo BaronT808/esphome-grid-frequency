@@ -43,3 +43,12 @@ sensor:
       name: "Grid frequency signal quality"
     calibration:
       name: "Grid frequency calibration"
+    grid_time_deviation:
+      name: "Grid time deviation"
+    rocof:
+      name: "Grid frequency RoCoF"
+
+# Optional: set the grid time deviation back to 0
+button:
+  - platform: grid_frequency
+    name: "Reset grid time"

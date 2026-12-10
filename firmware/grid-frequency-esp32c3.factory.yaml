@@ -11,7 +11,7 @@ packages:
 esphome:
   project:
     name: baront808.grid-frequency
-    version: "0.3.1"
+    version: "0.4.0"
 
 # The configuration the user gets after "Take control"
 dashboard_import:

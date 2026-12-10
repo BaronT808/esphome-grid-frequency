@@ -4,6 +4,7 @@
 #include <cmath>
 #include <random>
 #include "grid_frequency/clock_calibrator.h"
+#include "grid_frequency/grid_time.h"
 #include "grid_frequency/jump_filter.h"
 #include "grid_frequency/phase_estimator.h"
 using namespace esphome::grid_frequency;
@@ -170,6 +171,80 @@ int main() {
     bool ok = !c.add_sync(t, (int64_t) std::llround(1.7e15 + (s.real_s + 3600) * 1e6));  // clock set 1 h ahead
     ok &= c.syncs() == 1 && !c.valid() && c.resets() == 1;
     cal_check("clock: jump of 1 h starts over", ok, c);
+  }
+
+  // ---- grid time deviation and RoCoF ----
+  {
+    GridTime g;
+    for (int k = 0; k <= 1200; k++) g.add(k * 3.0, 50.010);  // 1 h at +10 mHz
+    // 3600 s * 0.01 / 50 = 0.72 s ahead
+    bool ok = std::fabs(g.deviation() - 0.72) < 1e-6 && std::fabs(g.rocof()) < 1e-6;
+    printf("%-38s %.4f s  %s\n", "grid time: 1 h at 50.010 Hz", g.deviation(), ok ? "OK" : "FAIL");
+    if (!ok) fails++;
+  }
+  {
+    GridTime g;
+    // 24 h with the usual swing around 50 Hz: a sine of 20 mHz cancels out
+    for (int k = 0; k <= 28800; k++) g.add(k * 3.0, 50.0 + 0.02 * std::sin(2 * M_PI * k * 3.0 / 900.0));
+    bool ok = std::fabs(g.deviation()) < 1e-3;
+    printf("%-38s %.5f s  %s\n", "grid time: swing cancels out", g.deviation(), ok ? "OK" : "FAIL");
+    if (!ok) fails++;
+  }
+  {
+    GridTime g;
+    g.add(0, 49.98); g.add(3, 49.98);
+    g.add(63, 49.98);  // 60 s without values: counted as nominal
+    g.add(66, 49.98);
+    // 6 s measured at -20 mHz: -0.0024 s
+    bool ok = std::fabs(g.deviation() + 0.0024) < 1e-9 && g.gaps() == 1 && std::fabs(g.covered() - 6) < 1e-9;
+    printf("%-38s %.5f s, %u gap  %s\n", "grid time: long gap not bridged", g.deviation(), (unsigned) g.gaps(), ok ? "OK" : "FAIL");
+    if (!ok) fails++;
+  }
+  {
+    GridTime g;
+    g.restore(-12.5);  // stored before a restart
+    g.add(0, 50.01); g.add(3, 50.01);
+    bool ok = std::fabs(g.deviation() - (-12.5 + 0.0006)) < 1e-9;
+    g.reset_deviation();
+    ok &= g.deviation() == 0.0;
+    g.add(6, 50.01);
+    ok &= std::fabs(g.deviation() - 0.0006) < 1e-9;
+    printf("%-38s %s\n", "grid time: restore and reset", ok ? "OK" : "FAIL");
+    if (!ok) fails++;
+  }
+  {
+    GridTime g;
+    bool ok = std::isnan(g.rocof());
+    g.add(0, 50.000);
+    ok &= std::isnan(g.rocof());
+    g.add(3, 49.940);  // -60 mHz in 3 s
+    ok &= std::fabs(g.rocof() + 20.0) < 1e-6;
+    g.add(9, 49.940);  // one value held back by the jump filter
+    ok &= std::fabs(g.rocof()) < 1e-6;
+    g.add(30, 49.950);  // too far apart for a rate
+    ok &= std::isnan(g.rocof());
+    printf("%-38s %s\n", "rocof: -20 mHz/s, gaps", ok ? "OK" : "FAIL");
+    if (!ok) fails++;
+  }
+  {
+    // RoCoF from real estimator values: ramp -50 mHz/s, 3 s windows
+    PhaseEstimator est; est.configure(5000, 50.0, 2048.0);
+    GridTime g; double phase = 0.3, worst = 0; int n = 0;
+    std::mt19937 rng(3); std::normal_distribution<double> nd(0.0, 5.0);
+    for (long k = 1; k <= 5000L * 30; k++) {
+      double t = k / 5000.0, f = 50.0 - 0.05 * t;
+      phase += 2 * M_PI * f / 5000.0;
+      est.add(1800 + 500 * std::cos(phase) + nd(rng));
+      if (k % 15000 == 0) {
+        EstimatorResult r = est.take_result();
+        if (!r.valid || t < 6) continue;
+        g.add(t, r.frequency);
+        if (!std::isnan(g.rocof())) { worst = std::max(worst, std::fabs(g.rocof() + 50.0)); n++; }
+      }
+    }
+    bool ok = n >= 5 && worst < 1.0;
+    printf("%-38s max error %.3f mHz/s  %s\n", "rocof: estimator ramp -50 mHz/s", worst, ok ? "OK" : "FAIL");
+    if (!ok) fails++;
   }
 
   printf(fails ? "\n%d FAILED\n" : "\nall passed\n", fails);
