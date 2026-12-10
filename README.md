@@ -17,8 +17,9 @@ house radiates. The result appears in Home Assistant as a sensor with about 1 mH
 Works on its own or together with other ESPHome functions, e.g. a Bluetooth proxy.
 It is the local, independent source for the [Grid Frequency Monitor](https://github.com/BaronT808/ha-grid-frequency-monitor) integration.
 
-> ℹ️ **Early version.** Tested on an ESP32 (WROOM-32D, GPIO34) and an ESP32-S3 (GPIO1): both agree
-> with public reference sources within 1–3 mHz. The ESP32-C3 is not tested on hardware yet.
+> ℹ️ **Early version.** Tested on an ESP32 (WROOM-32D, GPIO34), an ESP32-S3 (GPIO1) and an
+> ESP32-C3 Super Mini (GPIO3): all agree with public reference sources within 1–3 mHz, and within
+> ±0.2 mHz once `calibration_ppm: auto` has learned the crystal error.
 
 ### 1. About this project
 
@@ -290,9 +291,9 @@ im Haus abstrahlt. Das Ergebnis erscheint in Home Assistant als Sensor mit etwa 
 Läuft allein oder zusammen mit anderen ESPHome-Funktionen, z. B. einem Bluetooth-Proxy.
 Es ist die lokale, unabhängige Quelle für die Integration [Grid Frequency Monitor](https://github.com/BaronT808/ha-grid-frequency-monitor).
 
-> ℹ️ **Frühe Version.** Getestet auf einem ESP32 (WROOM-32D, GPIO34) und einem ESP32-S3 (GPIO1):
-> Beide stimmen auf 1–3 mHz mit öffentlichen Referenzquellen überein. Der ESP32-C3 ist noch nicht mit
-> echter Hardware getestet.
+> ℹ️ **Frühe Version.** Getestet auf einem ESP32 (WROOM-32D, GPIO34), einem ESP32-S3 (GPIO1) und
+> einem ESP32-C3 Super Mini (GPIO3): Alle stimmen auf 1–3 mHz mit öffentlichen Referenzquellen überein,
+> nach dem Lernen von `calibration_ppm: auto` auf ±0,2 mHz.
 
 ### 1. Über dieses Projekt
 
