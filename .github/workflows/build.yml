@@ -22,6 +22,7 @@ jobs:
       matrix:
         config:
           - grid-frequency-esp32c3
+          - grid-frequency-esp32c3-supermini
           - grid-frequency-esp32
           - grid-frequency-esp32s3
           - grid-frequency-esp32-bluetooth-proxy
