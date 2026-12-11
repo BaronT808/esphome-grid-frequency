@@ -1,0 +1,89 @@
+# Grid frequency meter – ESP32-C3 Super Mini
+# Wire antenna (about 20 cm insulated wire) on GPIO3, loose end free.
+#
+# Notes for this board:
+# - GPIO0 – GPIO4 are the ADC1 pins on the header. GPIO3 is recommended.
+#   Avoid GPIO2 (strapping pin), GPIO8 (blue LED, strapping pin) and
+#   GPIO9 (BOOT button).
+# - Many Super Mini boards have a poorly matched chip antenna and only
+#   connect reliably with reduced transmit power (output_power below).
+# - First flash over USB: if the board is not detected, hold BOOT, press
+#   RESET, then release BOOT.
+esphome:
+  name: grid-frequency-c3-supermini
+  friendly_name: Grid Frequency C3 Super Mini
+
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: esp-idf
+
+external_components:
+  - source: github://BaronT808/esphome-grid-frequency@main
+    components: [grid_frequency]
+
+logger:
+api:
+ota:
+  - platform: esphome
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  # Workaround for the weak antenna design of many Super Mini boards
+  output_power: 8.5dB
+
+# Onboard blue LED (GPIO8, active low): blinks while there is a problem,
+# e.g. no Wi-Fi or no connection to Home Assistant
+status_led:
+  pin:
+    number: GPIO8
+    inverted: true
+
+# Network time, used by calibration_ppm: auto
+time:
+  - platform: sntp
+
+sensor:
+  - platform: grid_frequency
+    pin: GPIO3
+    update_interval: 3s
+    # Correction for the crystal: "auto" learns it from network time
+    # (needs the sntp time above), or a fixed value in ppm. See README.
+    calibration_ppm: auto
+    frequency:
+      name: "Grid frequency"
+    signal_level:
+      name: "Grid frequency signal level"
+    quality:
+      name: "Grid frequency signal quality"
+    # Optional diagnostics, see README section 5
+    adc_restarts:
+      name: "Grid frequency ADC restarts"
+    buffer_overflows:
+      name: "Grid frequency buffer overflows"
+    rejected_outliers:
+      name: "Grid frequency rejected outliers"
+    measured_sample_rate:
+      name: "Grid frequency measured sample rate"
+    calibration:
+      name: "Grid frequency calibration"
+    # Optional grid sensors (experimental), see README section 5
+    grid_time_deviation:
+      name: "Grid time deviation"
+    rocof:
+      name: "Grid frequency RoCoF"
+
+  # Useful while testing: shows restarts and the Wi-Fi quality
+  - platform: wifi_signal
+    name: "Wi-Fi signal"
+    update_interval: 60s
+    entity_category: diagnostic
+  - platform: uptime
+    name: "Uptime"
+    entity_category: diagnostic
+
+# Optional: set the grid time deviation back to 0
+button:
+  - platform: grid_frequency
+    name: "Reset grid time"
