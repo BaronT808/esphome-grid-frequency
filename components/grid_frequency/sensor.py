@@ -11,6 +11,12 @@ from esphome.components import time as time_
 from esphome.components.esp32 import (
     VARIANT_ESP32,
     VARIANT_ESP32C3,
+    VARIANT_ESP32C5,
+    VARIANT_ESP32C6,
+    VARIANT_ESP32C61,
+    VARIANT_ESP32H2,
+    VARIANT_ESP32P4,
+    VARIANT_ESP32S2,
     VARIANT_ESP32S3,
     add_idf_sdkconfig_option,
     get_esp32_variant,
@@ -38,7 +44,6 @@ from esphome.const import (
     UNIT_PERCENT,
 )
 
-DEPENDENCIES = ["esp32"]
 CODEOWNERS = ["@BaronT808"]
 
 _LOGGER = logging.getLogger(__name__)
@@ -72,16 +77,47 @@ ADC1_PINS = {
     VARIANT_ESP32: [32, 33, 34, 35, 36, 37, 38, 39],
     VARIANT_ESP32C3: [0, 1, 2, 3, 4],
     VARIANT_ESP32S3: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+    # Experimental: same driver, compiled but not tested on hardware yet.
+    VARIANT_ESP32S2: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+    VARIANT_ESP32C5: [1, 2, 3, 4, 5, 6],
+    VARIANT_ESP32C6: [0, 1, 2, 3, 4, 5, 6],
+    VARIANT_ESP32C61: [1, 3, 4, 5],
+    VARIANT_ESP32H2: [1, 2, 3, 4, 5],
+    VARIANT_ESP32P4: [16, 17, 18, 19, 20, 21, 22, 23],
 }
+# Tested on hardware; the others get a warning at compile time.
+TESTED_VARIANTS = (VARIANT_ESP32, VARIANT_ESP32C3, VARIANT_ESP32S3)
+
+
+# RP2040 / RP2350 (experimental): ADC inputs 0-2. GPIO29 is left out, the
+# Pico W and Pico 2 W use it for the Wi-Fi chip.
+RP2_ADC_PINS = [26, 27, 28]
+
+
+def _is_rp2():
+    is_rp2 = getattr(CORE, "is_rp2", None)  # ESPHome 2026.x+
+    return CORE.is_rp2040 if is_rp2 is None else is_rp2
 
 
 def _validate_pin(value):
     value = cv.Coerce(str)(value).upper()
     number = cv.int_(value[4:] if value.startswith("GPIO") else value)
+    if _is_rp2():
+        if number not in RP2_ADC_PINS:
+            raise cv.Invalid(
+                f"GPIO{number} is not an ADC pin on the RP2040/RP2350. "
+                "Use one of: GPIO26, GPIO27, GPIO28"
+            )
+        return number
+    if not CORE.is_esp32:
+        raise cv.Invalid(
+            "grid_frequency needs an ESP32 family chip or an RP2040/RP2350"
+        )
     variant = get_esp32_variant()
     if variant not in ADC1_PINS:
         raise cv.Invalid(
-            f"grid_frequency supports ESP32, ESP32-C3 and ESP32-S3, not {variant}"
+            "grid_frequency supports ESP32, ESP32-S2, ESP32-S3, ESP32-C3, "
+            f"ESP32-C5, ESP32-C6, ESP32-C61, ESP32-H2 and ESP32-P4, not {variant}"
         )
     if number not in ADC1_PINS[variant]:
         allowed = ", ".join(f"GPIO{p}" for p in ADC1_PINS[variant])
@@ -218,13 +254,27 @@ def _final_validate(config):
 FINAL_VALIDATE_SCHEMA = _final_validate
 
 
+def _warn_experimental(chip):
+    _LOGGER.warning(
+        "grid_frequency on %s is experimental: it compiles, but has not been "
+        "tested on hardware yet. Please report how it works.",
+        chip,
+    )
+
+
 async def to_code(config):
-    if include_builtin_idf_component is not None:
-        # the continuous ADC driver lives in ESP-IDF's esp_adc component
-        include_builtin_idf_component("esp_adc")
-    # Keep the ADC interrupt running while the flash is written (NVS,
-    # preferences). Without it the ESP32-S3 can stop delivering samples.
-    add_idf_sdkconfig_option("CONFIG_ADC_CONTINUOUS_ISR_IRAM_SAFE", True)
+    if _is_rp2():
+        _warn_experimental("RP2040/RP2350")
+    else:
+        variant = get_esp32_variant()
+        if variant not in TESTED_VARIANTS:
+            _warn_experimental(variant)
+        if include_builtin_idf_component is not None:
+            # the continuous ADC driver lives in ESP-IDF's esp_adc component
+            include_builtin_idf_component("esp_adc")
+        # Keep the ADC interrupt running while the flash is written (NVS,
+        # preferences). Without it the ESP32-S3 can stop delivering samples.
+        add_idf_sdkconfig_option("CONFIG_ADC_CONTINUOUS_ISR_IRAM_SAFE", True)
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
     cg.add(var.set_gpio(config[CONF_PIN]))

@@ -36,3 +36,26 @@ jobs:
         run: |
           sed -i -E 's#- source: github://BaronT808/esphome-grid-frequency@[^ ]+#- source: { type: local, path: ../components }#' examples/${{ matrix.config }}.yaml
       - run: esphome compile examples/${{ matrix.config }}.yaml
+
+  compile-experimental:
+    name: Compile ${{ matrix.config }} (experimental)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        config:
+          - esp32s2
+          - esp32c5
+          - esp32c6
+          - esp32c61
+          - esp32h2
+          - esp32p4
+          - rp2040-pico-w
+          - rp2350-pico2-w
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install esphome
+      - run: esphome compile tests/${{ matrix.config }}.yaml
