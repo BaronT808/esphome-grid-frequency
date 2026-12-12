@@ -39,6 +39,32 @@ by **Bertrik Sikken / revspace** – see section 8.
 | USB power supply | a normal phone charger **in a wall socket** – not a power bank (see below) |
 | ESPHome | e.g. the ESPHome Device Builder app in Home Assistant |
 
+#### Supported chips
+
+The measurement needs an ADC that samples one pin **continuously by DMA** at a rate taken from the
+crystal. Chips without that cannot measure with the wire antenna.
+
+| Chip | Status | ADC pins | Notes |
+|---|---|---|---|
+| ESP32 | ✅ tested | GPIO32 – GPIO39 | also together with a Bluetooth proxy |
+| ESP32-S3 | ✅ tested | GPIO1 – GPIO10 | |
+| ESP32-C3 | ✅ tested | GPIO0 – GPIO4 | incl. ESP32-C3 Super Mini |
+| ESP32-S2 | 🧪 experimental | GPIO1 – GPIO10 | compiles, not tested on hardware |
+| ESP32-C5 | 🧪 experimental | GPIO1 – GPIO6 | compiles, not tested on hardware |
+| ESP32-C6 | 🧪 experimental | GPIO0 – GPIO6 | compiles, not tested on hardware |
+| ESP32-C61 | 🧪 experimental | GPIO1, 3, 4, 5 | compiles, not tested on hardware |
+| ESP32-H2 | 🧪 experimental | GPIO1 – GPIO5 | no Wi-Fi: needs Thread (border router) |
+| ESP32-P4 | 🧪 experimental | GPIO16 – GPIO23 | no Wi-Fi of its own: Ethernet or a Wi-Fi co-processor |
+| RP2040 / RP2350 (Pico W, Pico 2 W) | 🧪 experimental | GPIO26 – GPIO28 | own ADC/DMA code; no web installer, flash the `.uf2` |
+| ESP32-C2 | ❌ not supported | – | ADC has no DMA |
+| ESP8266 | ❌ not supported | – | single ADC without DMA; fast reading breaks Wi-Fi |
+| BK72xx, RTL87xx, LN882x (LibreTiny) | ❌ not supported | – | only slow single readings |
+| nRF52 | ❌ not supported | – | possible in principle, but Thread only and no SNTP |
+
+🧪 **Experimental** means: it compiles and uses the same measuring method, but nobody has tested it
+on real hardware yet. ESPHome prints a warning for these chips. Please open an issue and tell how it
+works.
+
 ### 3. Wiring
 
 **Only the antenna – nothing else.**
@@ -52,7 +78,8 @@ by **Bertrik Sikken / revspace** – see section 8.
 - Plug the wire onto the pin, leave the other end **free**. It must not touch anything.
 - Put the ESP near a socket or power cable and lay the wire a few centimetres next to the cable.
   Do not wrap it around and never connect it to the mains.
-- Only ADC1 pins work, because ADC2 is blocked while Wi-Fi is on.
+- Only ADC1 pins work, because ADC2 is blocked while Wi-Fi is on. Pins for the experimental chips:
+  see "Supported chips" above.
 
 > ⚠️ **Power the ESP from a USB charger in a wall socket – not from a power bank** or a laptop on
 > battery. The antenna measures against the mains, and the charger provides that reference. Many
@@ -313,6 +340,32 @@ von **Bertrik Sikken / revspace** – siehe Abschnitt 8.
 | USB-Netzteil | ein normales Handy-Ladegerät **in der Steckdose** – keine Powerbank (siehe unten) |
 | ESPHome | z. B. die App ESPHome Device Builder in Home Assistant |
 
+#### Unterstützte Chips
+
+Die Messung braucht einen ADC, der einen Pin **ohne Pause per DMA** abtastet, im Takt des Quarzes.
+Chips ohne diese Funktion können mit der Drahtantenne nicht messen.
+
+| Chip | Status | ADC-Pins | Hinweis |
+|---|---|---|---|
+| ESP32 | ✅ getestet | GPIO32 – GPIO39 | auch zusammen mit Bluetooth-Proxy |
+| ESP32-S3 | ✅ getestet | GPIO1 – GPIO10 | |
+| ESP32-C3 | ✅ getestet | GPIO0 – GPIO4 | inkl. ESP32-C3 Super Mini |
+| ESP32-S2 | 🧪 experimentell | GPIO1 – GPIO10 | kompiliert, nicht auf Hardware getestet |
+| ESP32-C5 | 🧪 experimentell | GPIO1 – GPIO6 | kompiliert, nicht auf Hardware getestet |
+| ESP32-C6 | 🧪 experimentell | GPIO0 – GPIO6 | kompiliert, nicht auf Hardware getestet |
+| ESP32-C61 | 🧪 experimentell | GPIO1, 3, 4, 5 | kompiliert, nicht auf Hardware getestet |
+| ESP32-H2 | 🧪 experimentell | GPIO1 – GPIO5 | kein WLAN: braucht Thread (Border-Router) |
+| ESP32-P4 | 🧪 experimentell | GPIO16 – GPIO23 | kein eigenes WLAN: Ethernet oder WLAN-Zusatzchip |
+| RP2040 / RP2350 (Pico W, Pico 2 W) | 🧪 experimentell | GPIO26 – GPIO28 | eigener ADC/DMA-Code; kein Web-Installer, `.uf2` flashen |
+| ESP32-C2 | ❌ nicht unterstützt | – | ADC ohne DMA |
+| ESP8266 | ❌ nicht unterstützt | – | ein ADC ohne DMA; schnelles Auslesen stört das WLAN |
+| BK72xx, RTL87xx, LN882x (LibreTiny) | ❌ nicht unterstützt | – | nur langsame Einzelmessungen |
+| nRF52 | ❌ nicht unterstützt | – | grundsätzlich möglich, aber nur Thread und kein SNTP |
+
+🧪 **Experimentell** heißt: kompiliert und nutzt dasselbe Messverfahren, wurde aber noch von niemandem
+auf echter Hardware getestet. ESPHome zeigt für diese Chips eine Warnung. Bitte ein Issue anlegen und
+berichten, wie es läuft.
+
 ### 3. Verdrahtung
 
 **Nur die Antenne – sonst nichts.**
@@ -326,7 +379,8 @@ von **Bertrik Sikken / revspace** – siehe Abschnitt 8.
 - Den Draht auf den Pin stecken, das andere Ende bleibt **frei**. Es darf nichts berühren.
 - Den ESP in die Nähe einer Steckdose oder eines Netzkabels legen und den Draht ein paar Zentimeter
   neben das Kabel führen. Nicht darum wickeln und niemals mit dem Stromnetz verbinden.
-- Nur ADC1-Pins funktionieren, weil ADC2 bei eingeschaltetem WLAN belegt ist.
+- Nur ADC1-Pins funktionieren, weil ADC2 bei eingeschaltetem WLAN belegt ist. Pins der
+  experimentellen Chips: siehe „Unterstützte Chips“ oben.
 
 > ⚠️ **Den ESP über ein USB-Netzteil an der Steckdose versorgen – nicht über eine Powerbank** oder
 > einen Laptop im Akkubetrieb. Die Antenne misst gegen das Stromnetz, und das Netzteil liefert dafür
