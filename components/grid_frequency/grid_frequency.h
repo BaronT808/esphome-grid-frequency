@@ -9,12 +9,11 @@
 #ifdef USE_GRID_FREQUENCY_AUTO_CALIBRATION
 #include "esphome/components/time/real_time_clock.h"
 #endif
+#include "adc_source.h"
 #include "clock_calibrator.h"
 #include "grid_time.h"
 #include "jump_filter.h"
 #include "phase_estimator.h"
-
-#include <esp_adc/adc_continuous.h>
 
 namespace esphome {
 namespace grid_frequency {
@@ -54,8 +53,6 @@ class GridFrequencyComponent : public PollingComponent {
   float get_setup_priority() const override { return setup_priority::DATA; }
 
  protected:
-  bool start_adc_();
-  void stop_adc_();
   void restart_adc_();
   void read_samples_();
   void refine_sample_rate_();
@@ -93,9 +90,7 @@ class GridFrequencyComponent : public PollingComponent {
   float saved_ppm_{NAN};
   int64_t saved_us_{0};
 
-  adc_continuous_handle_t handle_{nullptr};
-  adc_unit_t unit_{ADC_UNIT_1};
-  adc_channel_t channel_{ADC_CHANNEL_0};
+  AdcSource adc_;
 
   PhaseEstimator estimator_;
   JumpFilter jump_filter_;
@@ -122,7 +117,7 @@ class GridFrequencyComponent : public PollingComponent {
   int64_t warmup_until_us_{0};
   uint32_t restarts_{0};
 
-  uint8_t buffer_[256];
+  uint16_t samples_[AdcSource::MAX_READ];
 };
 
 }  // namespace grid_frequency

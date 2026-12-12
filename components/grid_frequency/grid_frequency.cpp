@@ -13,9 +13,6 @@
 #include "esphome/core/log.h"
 
 #include <cmath>
-#include <esp_idf_version.h>
-#include <esp_attr.h>
-#include <esp_timer.h>
 #include <sys/time.h>
 
 namespace esphome {
@@ -45,16 +42,6 @@ static constexpr int64_t GRID_TIME_SAVE_INTERVAL_US = 10LL * 60 * 1000 * 1000;
 // Retry interval when the ADC could not be started again.
 static constexpr int64_t RETRY_US = 5LL * 1000 * 1000;
 
-// Set from the ADC interrupt when the driver's buffer overflowed. Kept in
-// internal RAM so the interrupt can run while the flash cache is off.
-static DRAM_ATTR volatile bool s_overflow = false;
-
-static bool IRAM_ATTR on_pool_overflow(adc_continuous_handle_t handle, const adc_continuous_evt_data_t *edata,
-                                       void *user_data) {
-  s_overflow = true;
-  return false;
-}
-
 void GridFrequencyComponent::setup() {
 #ifdef USE_GRID_FREQUENCY_AUTO_CALIBRATION
   if (this->clock_ != nullptr) {
@@ -71,9 +58,7 @@ void GridFrequencyComponent::setup() {
     this->clock_->add_on_time_sync_callback([this]() { this->on_time_sync_(); });
   }
 #endif
-  if (adc_continuous_io_to_channel(this->gpio_, &this->unit_, &this->channel_) != ESP_OK ||
-      this->unit_ != ADC_UNIT_1) {
-    ESP_LOGE(TAG, "GPIO%d is not an ADC1 pin", this->gpio_);
+  if (!this->adc_.init(this->gpio_)) {
     this->mark_failed();
     return;
   }
@@ -93,88 +78,27 @@ void GridFrequencyComponent::setup() {
     }
   }
   this->estimator_.configure(static_cast<double>(this->sample_rate_) / this->decimation_, this->nominal_,
-                             (1 << SOC_ADC_DIGI_MAX_BITWIDTH) - 1);
+                             this->adc_.full_scale());
 
-  if (!this->start_adc_()) {
+  if (!this->adc_.start(this->sample_rate_)) {
     this->mark_failed();
     return;
   }
-  this->last_data_us_ = esp_timer_get_time();
-}
-
-bool GridFrequencyComponent::start_adc_() {
-  adc_continuous_handle_cfg_t handle_cfg{};
-  // about one second of buffer, so a busy main loop (Bluetooth proxy,
-  // Wi-Fi reconnects) does not lose samples
-  handle_cfg.max_store_buf_size = 24576;
-  handle_cfg.conv_frame_size = sizeof(this->buffer_);
-  if (adc_continuous_new_handle(&handle_cfg, &this->handle_) != ESP_OK) {
-    ESP_LOGE(TAG, "Could not create the ADC continuous driver");
-    this->handle_ = nullptr;
-    return false;
-  }
-
-  adc_digi_pattern_config_t pattern{};
-#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 1, 0)
-  pattern.atten = ADC_ATTEN_DB_12;
-#else
-  pattern.atten = ADC_ATTEN_DB_11;
-#endif
-  pattern.channel = this->channel_;
-  pattern.unit = this->unit_;
-  pattern.bit_width = SOC_ADC_DIGI_MAX_BITWIDTH;
-
-  adc_continuous_config_t config{};
-  config.pattern_num = 1;
-  config.adc_pattern = &pattern;
-  config.sample_freq_hz = this->sample_rate_;
-  config.conv_mode = ADC_CONV_SINGLE_UNIT_1;
-#if CONFIG_IDF_TARGET_ESP32
-  config.format = ADC_DIGI_OUTPUT_FORMAT_TYPE1;
-#else
-  config.format = ADC_DIGI_OUTPUT_FORMAT_TYPE2;
-#endif
-  if (adc_continuous_config(this->handle_, &config) != ESP_OK) {
-    ESP_LOGE(TAG, "Could not configure the ADC");
-    adc_continuous_deinit(this->handle_);
-    this->handle_ = nullptr;
-    return false;
-  }
-
-  adc_continuous_evt_cbs_t callbacks{};
-  callbacks.on_pool_ovf = on_pool_overflow;
-  adc_continuous_register_event_callbacks(this->handle_, &callbacks, nullptr);
-
-  if (adc_continuous_start(this->handle_) != ESP_OK) {
-    ESP_LOGE(TAG, "Could not start the ADC");
-    adc_continuous_deinit(this->handle_);
-    this->handle_ = nullptr;
-    return false;
-  }
-  return true;
-}
-
-void GridFrequencyComponent::stop_adc_() {
-  if (this->handle_ == nullptr)
-    return;
-  adc_continuous_stop(this->handle_);
-  adc_continuous_deinit(this->handle_);
-  this->handle_ = nullptr;
+  this->last_data_us_ = now_us();
 }
 
 void GridFrequencyComponent::restart_adc_() {
   this->restarts_++;
-  this->stop_adc_();
-  s_overflow = false;
+  this->adc_.stop();
   // the measurement starts over: new phase history and rate measurement
   this->estimator_.reset();
   this->jump_filter_.reset();
   this->dec_count_ = this->dec_sum_ = 0;
   this->base_set_ = false;
-  const int64_t now = esp_timer_get_time();
+  const int64_t now = now_us();
   this->last_data_us_ = now;
   this->warmup_until_us_ = now + RESTART_WARMUP_US;
-  if (!this->start_adc_())
+  if (!this->adc_.start(this->sample_rate_))
     ESP_LOGE(TAG, "Restarting the ADC failed, trying again in %d s", (int) (RETRY_US / 1000000));
 }
 
@@ -183,18 +107,17 @@ void GridFrequencyComponent::loop() { this->read_samples_(); }
 void GridFrequencyComponent::read_samples_() {
   if (this->is_failed())
     return;
-  const int64_t now = esp_timer_get_time();
-  if (this->handle_ == nullptr) {
+  const int64_t now = now_us();
+  if (!this->adc_.running()) {
     // an earlier restart failed
     if (now - this->last_data_us_ > RETRY_US)
       this->restart_adc_();
     return;
   }
 
-  if (s_overflow) {
+  if (this->adc_.take_overflow()) {
     // Samples were lost: the phase history and the rate measurement are no
     // longer continuous.
-    s_overflow = false;
     this->overflows_++;
     ESP_LOGW(TAG, "ADC buffer overflow, restarting the measurement");
     this->estimator_.reset();
@@ -205,20 +128,10 @@ void GridFrequencyComponent::read_samples_() {
 
   const uint64_t before = this->raw_count_;
   uint32_t got = 0;
-  while (adc_continuous_read(this->handle_, this->buffer_, sizeof(this->buffer_), &got, 0) == ESP_OK) {
-    for (uint32_t i = 0; i + SOC_ADC_DIGI_RESULT_BYTES <= got; i += SOC_ADC_DIGI_RESULT_BYTES) {
-      auto *p = reinterpret_cast<adc_digi_output_data_t *>(&this->buffer_[i]);
-#if CONFIG_IDF_TARGET_ESP32
-      const uint32_t channel = p->type1.channel;
-      const uint32_t data = p->type1.data;
-#else
-      const uint32_t channel = p->type2.channel;
-      const uint32_t data = p->type2.data;
-#endif
-      if (channel != static_cast<uint32_t>(this->channel_))
-        continue;
+  while (this->adc_.read(this->samples_, got)) {
+    for (uint32_t i = 0; i < got; i++) {
       this->raw_count_++;
-      this->dec_sum_ += data;
+      this->dec_sum_ += this->samples_[i];
       if (++this->dec_count_ == this->decimation_) {
         this->estimator_.add(static_cast<double>(this->dec_sum_) / this->decimation_);
         this->dec_sum_ = 0;
@@ -228,7 +141,7 @@ void GridFrequencyComponent::read_samples_() {
   }
   // The buffer is drained now, so this time stamp belongs to the newest sample
   // within one frame (a few milliseconds).
-  this->last_read_us_ = esp_timer_get_time();
+  this->last_read_us_ = now_us();
 
   if (this->raw_count_ != before) {
     this->last_data_us_ = this->last_read_us_;
@@ -291,7 +204,7 @@ void GridFrequencyComponent::update() {
   switch (out.action) {
     case JumpFilter::Action::PUBLISH:
       this->publish_frequency_(out.value);
-      this->grid_time_.add(esp_timer_get_time() / 1e6, out.value);
+      this->grid_time_.add(now_us() / 1e6, out.value);
       this->publish_grid_time_(true);
       break;
     case JumpFilter::Action::HOLD:
@@ -316,7 +229,7 @@ void GridFrequencyComponent::save_grid_time_() {
     return;
   const double value = this->grid_time_.deviation();
   this->grid_time_pref_.save(&value);
-  this->grid_time_saved_us_ = esp_timer_get_time();
+  this->grid_time_saved_us_ = now_us();
 }
 
 void GridFrequencyComponent::reset_grid_time() {
@@ -329,7 +242,7 @@ void GridFrequencyComponent::reset_grid_time() {
 }
 
 void GridFrequencyComponent::publish_grid_time_(bool fresh) {
-  if (fresh && esp_timer_get_time() - this->grid_time_saved_us_ >= GRID_TIME_SAVE_INTERVAL_US)
+  if (fresh && now_us() - this->grid_time_saved_us_ >= GRID_TIME_SAVE_INTERVAL_US)
     this->save_grid_time_();
   if (this->grid_time_deviation_sensor_ != nullptr)
     this->grid_time_deviation_sensor_->publish_state(this->grid_time_.deviation());
@@ -340,7 +253,7 @@ void GridFrequencyComponent::publish_grid_time_(bool fresh) {
 void GridFrequencyComponent::on_time_sync_() {
   struct timeval tv;
   gettimeofday(&tv, nullptr);
-  const int64_t timer_us = esp_timer_get_time();
+  const int64_t timer_us = now_us();
   if (tv.tv_sec < VALID_EPOCH)
     return;
   const int64_t system_us = static_cast<int64_t>(tv.tv_sec) * 1000000 + tv.tv_usec;
@@ -385,12 +298,12 @@ void GridFrequencyComponent::on_shutdown() {
   // planned restart (update, reboot button): keep the grid time up to date
   this->save_grid_time_();
   global_preferences->sync();
-  this->stop_adc_();
+  this->adc_.stop();
 }
 
 void GridFrequencyComponent::dump_config() {
   ESP_LOGCONFIG(TAG, "Grid frequency:");
-  ESP_LOGCONFIG(TAG, "  Pin: GPIO%d (ADC%d channel %d)", this->gpio_, this->unit_ + 1, this->channel_);
+  this->adc_.dump_config();
   ESP_LOGCONFIG(TAG, "  Nominal frequency: %d Hz", this->nominal_);
   ESP_LOGCONFIG(TAG, "  Sample rate: %u Hz, averaged by %u", (unsigned) this->sample_rate_,
                 (unsigned) this->decimation_);
